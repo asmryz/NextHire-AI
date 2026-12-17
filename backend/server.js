@@ -18,7 +18,9 @@ app.use('/api/vacancies', require('./routes/vacancy.routes'));
 app.use('/api/departments', require('./routes/department.routes')); 
 app.use('/api/candidate', require('./routes/candidate.routes'));     
 app.use('/api/interviewers', require('./routes/interviewer.routes'));  
-app.use('/api/inbox', require('./routes/inbox.routes'));              
+app.use('/api/inbox', require('./routes/inbox.routes'));
+app.use('/api/ranking', require('./routes/ranking.routes'));
+app.use('/api/duplicates', require('./routes/duplicate.routes'));              
 
 //Unknown route
 app.use((req, res) => res.status(404).json({ message: 'Route not found.' }));

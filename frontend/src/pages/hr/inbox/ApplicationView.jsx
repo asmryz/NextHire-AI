@@ -1,4 +1,8 @@
-
+// frontend/src/pages/hr/inbox/ApplicationView.jsx
+// Owner: Shivani
+// SRS REQ-27: the full submitted form with all answers, the portfolio link and the current stage.
+// Right column: Application ID -> Audit log -> AI evaluation (REQ-28) -> HR review (SRS 4.7: tag override,
+// Keep / Drop) -> Employee referral -> Candidate.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from '../../../services/api';
@@ -14,7 +18,25 @@ const ACTION = {
   REFERRAL_ADDED: 'Marked as employee referral',
   REFERRAL_UPDATED: 'Referral details updated',
   REFERRAL_REMOVED: 'Referral removed',
+  TAG_OVERRIDDEN: 'Match tag changed by HR',
+  TAG_RESET: 'Match tag reset to AI result',
+  DECISION_KEEP: 'Marked as Keep',
+  DECISION_DROP: 'Marked as Drop',
+  DECISION_PENDING: 'Keep / Drop decision cleared',
+  DUPLICATE_FLAGGED: 'Flagged as possible duplicate',
+  DUPLICATE_MERGED: 'Duplicate merged',
+  DUPLICATE_DISCARDED: 'Duplicate discarded',
+  DUPLICATE_DISMISSED: 'Duplicate flag dismissed',
 };
+const TAG_OPTIONS = [
+  { value: 'STRONG', label: 'Strong', on: 'border-success bg-success-soft text-success' },
+  { value: 'POSSIBLE', label: 'Possible', on: 'border-amber bg-cream text-brown' },
+  { value: 'NOT_A_FIT', label: 'Not a fit', on: 'border-danger bg-danger-soft text-danger' },
+];
+const DECISION_OPTIONS = [
+  { value: 'KEEP', label: 'Keep', on: 'border-success bg-success-soft text-success' },
+  { value: 'DROP', label: 'Drop', on: 'border-danger bg-danger-soft text-danger' },
+];
 const WIDE = ['TEXTAREA', 'LIST'];
 const fmt = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -82,6 +104,31 @@ function Answers({ items }) {
   );
 }
 
+// Row of toggle buttons (one can be selected); used for the match tag and Keep / Drop
+function Segmented({ label, options, value, onChange, disabled, busyValue }) {
+  return (
+    <div role="group" aria-label={label} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={() => onChange(o.value)}
+            className={`min-h-10 rounded-[10px] border-[1.5px] px-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+              active ? o.on : 'border-line-strong bg-white text-brown hover:border-amber hover:bg-cream-soft'
+            }`}
+          >
+            {busyValue === o.value ? '…' : o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function SideCard({ title, children, action }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -103,6 +150,7 @@ export default function ApplicationView() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [review, setReview] = useState({ busy: '', message: '', error: false }); // HR review card
 
   const load = useCallback(() => {
     return api
@@ -135,6 +183,20 @@ export default function ApplicationView() {
     setNotice('');
     if (checked) setDialogOpen(true);
     else setConfirmRemove(true);
+  };
+
+  // SRS 4.7: HR changes the match tag (null = back to the AI tag) or marks Keep / Drop
+  const saveReview = async (kind, value) => {
+    setReview({ busy: `${kind}:${value}`, message: '', error: false });
+    try {
+      const { data: res } = kind === 'tag'
+        ? await api.put(`/inbox/${id}/tag`, { tag: value })
+        : await api.put(`/inbox/${id}/decision`, { decision: value });
+      await load();
+      setReview({ busy: '', message: res.message, error: false });
+    } catch (err) {
+      setReview({ busy: '', message: getErrorMessage(err), error: true });
+    }
   };
 
   const removeReferral = async () => {
@@ -173,6 +235,9 @@ export default function ApplicationView() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {referral && <Badge tone="dark">Employee referral</Badge>}
+          {a.review_decision === 'KEEP' && <Badge tone="success">Kept</Badge>}
+          {a.review_decision === 'DROP' && <Badge tone="danger">Dropped</Badge>}
+          {!a.is_active && <Badge tone="danger">Inactive</Badge>}
           <Badge status={a.stage} />
           {score ? <Badge status={score.final_match_tag || score.ai_match_tag} /> : <Badge status="PENDING" />}
         </div>
@@ -186,9 +251,10 @@ export default function ApplicationView() {
               {i > 0 && ', '}
               <Link to={`/hr/inbox/${f.other_application_id}`} className="font-semibold underline">Ref No. {f.other_application_id}</Link>
               {f.match_reason ? ` (${f.match_reason})` : ''}
+              {' · '}
+              <Link to={`/hr/duplicates/${f.flag_id}`} className="font-semibold underline">Compare and decide</Link>
             </span>
           ))}
-          .
         </Alert>
       )}
 
@@ -274,9 +340,6 @@ export default function ApplicationView() {
                 <span className="h-2 rounded-full bg-cream-soft">
                   <span className="block h-2 rounded-full bg-rust" style={{ width: `${Math.min(100, score.fulfilment_pct)}%` }} />
                 </span>
-                {score.final_match_tag && score.final_match_tag !== score.ai_match_tag && (
-                  <p className="text-xs text-muted">AI tag was {TAG[score.ai_match_tag]}; changed by HR.</p>
-                )}
                 <ul className="flex flex-col gap-1.5">
                   {breakdown.map((b, i) => (
                     <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-paper px-3 py-2 text-sm">
@@ -291,6 +354,76 @@ export default function ApplicationView() {
                   ))}
                 </ul>
               </div>
+            )}
+          </SideCard>
+
+          <SideCard title="HR review">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-medium">Match tag</p>
+                {score && <p className="text-xs text-muted">AI suggested: {TAG[score.ai_match_tag]}</p>}
+              </div>
+              {score ? (
+                <>
+                  <Segmented
+                    label="Match tag"
+                    options={TAG_OPTIONS}
+                    value={score.final_match_tag || score.ai_match_tag}
+                    disabled={Boolean(review.busy)}
+                    busyValue={review.busy.startsWith('tag:') ? review.busy.slice(4) : ''}
+                    onChange={(v) => saveReview('tag', v === score.ai_match_tag ? null : v)}
+                  />
+                  {score.final_match_tag ? (
+                    <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                      <span>
+                        Changed by {score.overridden_by_name || 'HR'}
+                        {score.overridden_at ? ` · ${fmt(score.overridden_at)}` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={Boolean(review.busy)}
+                        onClick={() => saveReview('tag', null)}
+                        className="min-h-8 rounded-lg px-1 font-medium text-brown underline underline-offset-4 hover:text-rust disabled:opacity-60"
+                      >
+                        Reset to AI tag
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted">Using the AI tag. Choose another tag to change it.</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-sm text-muted">Available after the AI evaluation.</p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-medium">Decision</p>
+                {a.review_decision !== 'PENDING' && (
+                  <button
+                    type="button"
+                    disabled={Boolean(review.busy)}
+                    onClick={() => saveReview('decision', 'PENDING')}
+                    className="min-h-8 rounded-lg px-1 text-xs font-medium underline underline-offset-4 hover:text-rust disabled:opacity-60"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <Segmented
+                label="Keep or drop"
+                options={DECISION_OPTIONS}
+                value={a.review_decision}
+                disabled={Boolean(review.busy)}
+                busyValue={review.busy.startsWith('decision:') ? review.busy.slice(9) : ''}
+                onChange={(v) => saveReview('decision', v === a.review_decision ? 'PENDING' : v)}
+              />
+              <p className="text-xs text-muted">Keep to consider this candidate further, Drop if not taken forward.</p>
+            </div>
+
+            {review.message && (
+              <p role="status" className={`text-sm ${review.error ? 'text-danger' : 'text-success'}`}>{review.message}</p>
             )}
           </SideCard>
 

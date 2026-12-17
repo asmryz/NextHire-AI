@@ -21,6 +21,8 @@ import InterviewerList from './pages/hr/interviewers/InterviewerList';
 import InterviewerDetail from './pages/hr/interviewers/InterviewerDetail';
 import Inbox from './pages/hr/inbox/Inbox';
 import ApplicationView from './pages/hr/inbox/ApplicationView';
+import VacancyRanking from './pages/hr/vacancies/VacancyRanking';
+import Duplicates from './pages/hr/duplicates/Duplicates';
 import CandidateDashboard from './pages/candidate/CandidateDashboard';
 import Vacancies from './pages/candidate/Vacancies';
 import VacancyDetail from './pages/candidate/VacancyDetail';
@@ -58,11 +60,14 @@ export default function App() {
           <Route path="vacancies" element={<VacancyList />} />
           <Route path="vacancies/new" element={<VacancyEditor />} />
           <Route path="vacancies/:id" element={<VacancyEditor />} />
+          <Route path="vacancies/:id/ranking" element={<VacancyRanking />} />
           <Route path="interviewers" element={<InterviewerList />} />
           <Route path="interviewers/:id" element={<InterviewerDetail />} />
           {/* Shivani */}
           <Route path="inbox" element={<Inbox />} />
           <Route path="inbox/:id" element={<ApplicationView />} />
+          <Route path="duplicates" element={<Duplicates />} />
+          <Route path="duplicates/:flagId" element={<Duplicates />} />
         </Route>
       </Route>
 

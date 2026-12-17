@@ -3,6 +3,8 @@ const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const { sendApplicationConfirmation } = require('../utils/applicationEmails');
 const { getProfileStatus, PROFILE_INCOMPLETE_MESSAGE } = require('../utils/profile');
+const { ruleErrors } = require('../utils/answerRules');
+const { checkDuplicatesInBackground } = require('../utils/duplicates');
 
 const MAX_ANSWER = 2000;
 const URL_RE = /^https?:\/\/[^\s.]+\.[^\s]{2,}$/i;
@@ -160,6 +162,10 @@ async function applyToVacancy(req, res) {
       if (error) errors[f.field_id] = error;
       else if (value !== null) clean.push({ field_id: f.field_id, value });
     }
+    // Logical limits: years, experience, names, phone, skills (utils/answerRules.js)
+    for (const [fieldId, msg] of Object.entries(ruleErrors(fieldsRes.rows, answers))) {
+      if (!errors[fieldId]) errors[fieldId] = msg;
+    }
     if (Object.keys(errors).length) {
       await client.query('ROLLBACK');
       return res.status(400).json({ message: 'Please correct the highlighted fields.', errors: { answers: errors } });
@@ -190,6 +196,7 @@ async function applyToVacancy(req, res) {
     // After saving: email + AI Agent (failures never undo the application)
     sendApplicationConfirmation(applicationId);
     notifyAiAgent(applicationId);
+    checkDuplicatesInBackground(applicationId);
 
     return res.status(201).json({
       message: 'Your application has been submitted. A confirmation email is on its way.',

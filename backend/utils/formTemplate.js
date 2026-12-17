@@ -47,11 +47,11 @@ const STANDARD_FIELDS = [
     help_text: 'e.g. BS Computer Science' },
   { section: 'EDUCATION', field_key: 'institution', label: 'University / institute', field_type: 'TEXT', is_required: true },
   { section: 'EDUCATION', field_key: 'graduation_year', label: 'Year of graduation', field_type: 'NUMBER', is_required: true,
-    help_text: 'Expected year if still studying' },
+    help_text: '4-digit year, e.g. 2024. Expected year if still studying.' },
 
   // ---- Experience
   { section: 'EXPERIENCE', field_key: 'total_experience', label: 'Total work experience (years)', field_type: 'NUMBER', is_required: true,
-    help_text: 'Write 0 if you are a fresh graduate' },
+    help_text: '0 to 50 years, e.g. 2 or 2.5. Write 0 if you are a fresh graduate.' },
   { section: 'EXPERIENCE', field_key: 'current_title', label: 'Current or last job title', field_type: 'TEXT', is_required: false },
   { section: 'EXPERIENCE', field_key: 'current_employer', label: 'Current or last employer', field_type: 'TEXT', is_required: false },
   { section: 'EXPERIENCE', field_key: 'availability', label: 'When can you join?', field_type: 'SELECT', is_required: false,
@@ -82,23 +82,25 @@ function requirementFields(r) {
     case 'SKILL':
       return [
         { ...main, label: `Your level in ${r.name}`, field_type: 'RADIO', options: LEVELS, help_text: required },
-        { ...extra, label: `Years of experience with ${r.name}`, field_type: 'NUMBER' },
+        { ...extra, label: `Years of experience with ${r.name}`, field_type: 'NUMBER',
+          help_text: 'Cannot be more than your total work experience.' },
         { ...extra, label: `Describe a project or task where you used ${r.name}`, field_type: 'TEXTAREA' },
       ];
     case 'EXPERIENCE':
       return [
-        { ...main, label: `Years of experience in ${r.name}`, field_type: 'NUMBER', help_text: required },
+        { ...main, label: `Years of experience in ${r.name}`, field_type: 'NUMBER',
+          help_text: `${required ? `${required}. ` : ''}Cannot be more than your total work experience.` },
         { ...extra, label: `Describe your ${r.name} experience (roles, responsibilities)`, field_type: 'TEXTAREA' },
       ];
     case 'QUALIFICATION':
       return [
         { ...main, label: `Do you have ${r.name} or a higher qualification?`, field_type: 'RADIO', options: ['Yes', 'No', 'Currently studying'], help_text: required },
-        { ...extra, label: 'Degree name, institute and year', field_type: 'TEXT' },
+        { ...extra, label: 'Degree name, institute and year', field_type: 'TEXT', help_text: 'e.g. BS Computer Science, FAST, 2024' },
       ];
     case 'CERTIFICATION':
       return [
         { ...main, label: `Do you hold the ${r.name} certification?`, field_type: 'RADIO', options: ['Yes', 'No', 'In progress'] },
-        { ...extra, label: 'Certification name, issuer and year', field_type: 'TEXT' },
+        { ...extra, label: 'Certification name, issuer and year', field_type: 'TEXT', help_text: 'e.g. AWS Cloud Practitioner, Amazon, 2025' },
       ];
     default:
       return [{ ...main, label: r.name, field_type: 'TEXT' }];

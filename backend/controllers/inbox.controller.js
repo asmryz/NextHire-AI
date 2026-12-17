@@ -1,11 +1,22 @@
-
-//HR dashboard analytics, employee referral details, application audit log.
+// backend/controllers/inbox.controller.js
+// Owner: Shivani
+// SRS 4.4 Application Inbox (HR Admin only):
+//   REQ-24 all applications per vacancy in one inbox
+//   REQ-25 filter by vacancy, date, score, match tag; search by candidate name
+//   REQ-26 pagination
+//   REQ-27 full details of one application incl. portfolio link
+//   REQ-28 applications without an AI score are marked "Pending evaluation"
+// SRS 4.7 HR review: HR can change the AI match tag (override) and mark Keep / Drop.
+// Also: HR dashboard analytics, employee referral details, application audit log.
 const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const v = require('../utils/validators');
 
 const STAGES = ['APPLIED', 'SHORTLISTED', 'INTERVIEW', 'OFFER', 'HIRED', 'REJECTED'];
 const TAGS = ['STRONG', 'POSSIBLE', 'NOT_A_FIT', 'PENDING'];
+const MATCH_TAGS = ['STRONG', 'POSSIBLE', 'NOT_A_FIT'];       // values HR can choose
+const DECISIONS = ['PENDING', 'KEEP', 'DROP'];                // application.review_decision
+const TAG_LABEL = { STRONG: 'Strong Match', POSSIBLE: 'Possible Match', NOT_A_FIT: 'Not a Fit' };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const toInt = (v) => {
@@ -24,7 +35,7 @@ const CURRENT_SCORE = `
   LEFT JOIN ai_score s
          ON s.application_id = a.application_id AND s.is_current AND s.eval_status = 'EVALUATED'`;
 
-
+// GET /api/inbox?vacancy_id=&from=&to=&min_score=&max_score=&tag=&stage=&search=&sort=&page=&limit=
 async function listInbox(req, res) {
   const q = req.query;
   const vacancyId = toInt(q.vacancy_id);
@@ -35,18 +46,20 @@ async function listInbox(req, res) {
   const tag = TAGS.includes(String(q.tag || '').toUpperCase()) ? String(q.tag).toUpperCase() : null;
   const stage = STAGES.includes(String(q.stage || '').toUpperCase()) ? String(q.stage).toUpperCase() : null;
   const search = q.search ? String(q.search).trim() : null;
+  const decision = DECISIONS.includes(String(q.decision || '').toUpperCase()) ? String(q.decision).toUpperCase() : null;
   const sortByScore = q.sort === 'score';
   const page = toInt(q.page) || 1;
   const limit = Math.min(toInt(q.limit) || 15, 50);
 
   try {
     const { rows } = await pool.query(
-      `SELECT a.application_id, a.stage, a.is_active, a.submitted_at,
+      `SELECT a.application_id, a.stage, a.review_decision, a.is_active, a.submitted_at,
               u.user_id AS candidate_id, u.full_name AS candidate_name, u.email AS candidate_email,
               u.profile_picture_url,
               v.vacancy_id, v.title AS vacancy_title, d.name AS department,
               s.fulfilment_pct::float AS score, s.rank_no,
               COALESCE(s.final_match_tag, s.ai_match_tag) AS match_tag,
+              (s.final_match_tag IS NOT NULL) AS tag_overridden,
               (s.score_id IS NULL) AS pending_evaluation,
               EXISTS (SELECT 1 FROM duplicate_flag f
                        WHERE f.status = 'OPEN'
@@ -67,9 +80,10 @@ async function listInbox(req, res) {
                OR COALESCE(s.final_match_tag, s.ai_match_tag)::text = $6)
           AND ($7::application_stage IS NULL OR a.stage = $7)
           AND ($8::text IS NULL OR u.full_name ILIKE '%' || $8 || '%')
+          AND ($11::review_decision_type IS NULL OR a.review_decision = $11)
         ORDER BY ${sortByScore ? 's.fulfilment_pct DESC NULLS LAST, a.submitted_at DESC' : 'a.submitted_at DESC'}
         LIMIT $9 OFFSET $10`,
-      [vacancyId, from, to, minScore, maxScore, tag, stage, search, limit, (page - 1) * limit]
+      [vacancyId, from, to, minScore, maxScore, tag, stage, search, limit, (page - 1) * limit, decision]
     );
     const total = rows[0]?.total_count || 0;
     return res.json({
@@ -99,7 +113,7 @@ async function inboxVacancies(req, res) {
   }
 }
 
-// GET /api/inbox/:id   full application 
+// GET /api/inbox/:id   full application (REQ-27)
 async function getApplication(req, res) {
   const id = toInt(req.params.id);
   if (!id) return res.status(404).json({ message: 'Application not found.' });
@@ -141,8 +155,10 @@ async function getApplication(req, res) {
       ),
       pool.query(
         `SELECT s.score_id, s.version, s.fulfilment_pct::float AS fulfilment_pct, s.rank_no,
-                s.ai_match_tag, s.final_match_tag, s.eval_status, s.evaluated_at
-           FROM ai_score s WHERE s.application_id = $1 AND s.is_current`,
+                s.ai_match_tag, s.final_match_tag, s.eval_status, s.evaluated_at,
+                s.overridden_at, o.full_name AS overridden_by_name
+           FROM ai_score s LEFT JOIN users o ON o.user_id = s.overridden_by
+          WHERE s.application_id = $1 AND s.is_current`,
         [id]
       ),
       pool.query(
@@ -222,7 +238,7 @@ function validateReferral(b = {}) {
   return { clean, errors: e };
 }
 
-// Body: employee_name, employee_email, employee_phone, employee_department, employee_position
+// PUT /api/inbox/:id/referral   Body: employee_name, employee_email, employee_phone, employee_department, employee_position
 async function saveReferral(req, res) {
   const id = toInt(req.params.id);
   if (!id) return res.status(404).json({ message: 'Application not found.' });
@@ -256,6 +272,7 @@ async function saveReferral(req, res) {
   }
 }
 
+// DELETE /api/inbox/:id/referral
 async function removeReferral(req, res) {
   const id = toInt(req.params.id);
   if (!id) return res.status(404).json({ message: 'Application not found.' });
@@ -270,7 +287,88 @@ async function removeReferral(req, res) {
   }
 }
 
+// ================================================================ HR REVIEW (SRS 4.7)
+
+// PUT /api/inbox/:id/tag   Body: { tag: 'STRONG' | 'POSSIBLE' | 'NOT_A_FIT' | null }
+// HR changes the match tag of the CURRENT AI score. The AI's own tag (ai_match_tag) is never
+// changed, so HR and AI can always be compared. tag = null (or the same as the AI's tag) resets it.
+async function overrideTag(req, res) {
+  const id = toInt(req.params.id);
+  if (!id) return res.status(404).json({ message: 'Application not found.' });
+  const raw = req.body?.tag;
+  const tag = raw === null || raw === undefined || raw === '' ? null : String(raw).toUpperCase();
+  if (tag !== null && !MATCH_TAGS.includes(tag)) {
+    return res.status(400).json({ message: 'Choose Strong Match, Possible Match or Not a Fit.' });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT score_id, ai_match_tag, final_match_tag
+         FROM ai_score WHERE application_id = $1 AND is_current AND eval_status = 'EVALUATED'`,
+      [id]
+    );
+    const score = rows[0];
+    if (!score) {
+      return res.status(409).json({ message: 'This application has not been evaluated yet, so its tag cannot be changed.' });
+    }
+
+    // Same as the AI's tag = no override
+    const finalTag = tag && tag !== score.ai_match_tag ? tag : null;
+    if (finalTag === score.final_match_tag) return res.json({ message: 'No change.' });
+
+    await pool.query(
+      `UPDATE ai_score
+          SET final_match_tag = $1,
+              overridden_by   = CASE WHEN $1::match_tag IS NULL THEN NULL ELSE $2::int END,
+              overridden_at   = CASE WHEN $1::match_tag IS NULL THEN NULL ELSE now() END
+        WHERE score_id = $3`,
+      [finalTag, req.user.user_id, score.score_id]
+    );
+    await logAudit(
+      pool, req.user.user_id, 'application', id,
+      finalTag ? 'TAG_OVERRIDDEN' : 'TAG_RESET',
+      finalTag
+        ? `${TAG_LABEL[score.final_match_tag || score.ai_match_tag]} → ${TAG_LABEL[finalTag]} (AI: ${TAG_LABEL[score.ai_match_tag]})`
+        : `Back to the AI tag: ${TAG_LABEL[score.ai_match_tag]}`
+    );
+    return res.json({ message: finalTag ? `Tag changed to ${TAG_LABEL[finalTag]}.` : 'Tag reset to the AI result.' });
+  } catch (err) {
+    console.error('overrideTag:', err);
+    return res.status(500).json({ message: 'Unable to change the tag. Please try again.' });
+  }
+}
+
+// PUT /api/inbox/:id/decision   Body: { decision: 'KEEP' | 'DROP' | 'PENDING' }
+// HR's screening decision. Keep = consider further, Drop = not taken forward. PENDING undoes it.
+async function setDecision(req, res) {
+  const id = toInt(req.params.id);
+  if (!id) return res.status(404).json({ message: 'Application not found.' });
+  const decision = String(req.body?.decision || '').toUpperCase();
+  if (!DECISIONS.includes(decision)) return res.status(400).json({ message: 'Choose Keep or Drop.' });
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE application SET review_decision = $1, updated_at = now()
+        WHERE application_id = $2 AND review_decision <> $1
+        RETURNING application_id`,
+      [decision, id]
+    );
+    if (!rows.length) {
+      const exists = await pool.query('SELECT 1 FROM application WHERE application_id = $1', [id]);
+      if (!exists.rowCount) return res.status(404).json({ message: 'Application not found.' });
+      return res.json({ message: 'No change.' });
+    }
+    await logAudit(pool, req.user.user_id, 'application', id, `DECISION_${decision}`, null);
+    const msg = { KEEP: 'Marked as Keep.', DROP: 'Marked as Drop.', PENDING: 'Decision cleared.' };
+    return res.json({ message: msg[decision] });
+  } catch (err) {
+    console.error('setDecision:', err);
+    return res.status(500).json({ message: 'Unable to save the decision. Please try again.' });
+  }
+}
+
 // ================================================================ ANALYTICS
+// GET /api/inbox/analytics   everything the HR dashboard shows, in one call
 async function analytics(req, res) {
   try {
     const [kpi, trend, stages, tags, departments, vacancies, recent] = await Promise.all([
@@ -353,4 +451,6 @@ async function analytics(req, res) {
   }
 }
 
-module.exports = { listInbox, inboxVacancies, getApplication, saveReferral, removeReferral, analytics };
+module.exports = {
+  listInbox, inboxVacancies, getApplication, saveReferral, removeReferral, overrideTag, setDecision, analytics,
+};

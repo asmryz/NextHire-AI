@@ -1,4 +1,6 @@
-
+// frontend/src/pages/hr/vacancies/VacancyList.jsx
+// Owner: Aarian
+// SRS 4.2 (REQ-14, REQ-15): list vacancies with status, search, filter by department,
 // edit, close, delete (only without applications), pagination.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -159,6 +161,7 @@ export default function VacancyList() {
                   <p className="text-xs text-muted">{v.applicants} applicant{v.applicants === 1 ? '' : 's'} · {formatDate(v.start_date)} – {formatDate(v.end_date)}</p>
                   <div className="flex gap-1.5">
                     <Link to={`/hr/vacancies/${v.vacancy_id}`} className="inline-flex h-8 items-center rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">{canEdit ? 'Edit' : 'View'}</Link>
+                    {v.applicants > 0 && (<Link to={`/hr/vacancies/${v.vacancy_id}/ranking`} className="inline-flex h-8 items-center rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">Ranking</Link>)}
                     {canEdit && (
                       <button type="button" onClick={() => setConfirm({ type: 'close', vacancy: v })} className="h-8 rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">Close</button>
                     )}
@@ -204,6 +207,7 @@ export default function VacancyList() {
                           <Link to={`/hr/vacancies/${v.vacancy_id}`} className="inline-flex h-8 items-center rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">
                             {canEdit ? 'Edit' : 'View'}
                           </Link>
+                          {v.applicants > 0 && (<Link to={`/hr/vacancies/${v.vacancy_id}/ranking`} className="inline-flex h-8 items-center rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">Ranking</Link>)}
                           {canEdit && (
                             <button type="button" onClick={() => setConfirm({ type: 'close', vacancy: v })} className="h-8 rounded-lg border border-line-strong px-3 text-xs font-medium hover:border-amber hover:bg-cream-soft">
                               Close

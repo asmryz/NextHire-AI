@@ -1,4 +1,6 @@
-
+// frontend/src/layouts/HRLayout.jsx
+// Owner: Aarian
+// Brown sidebar for every HR screen. Pages render inside <Outlet />.
 // To add a menu item: add one line to NAV below (tell your partner first).
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -10,6 +12,7 @@ const NAV = [
   { to: '/hr', label: 'Dashboard', end: true, icon: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z' },
   { to: '/hr/vacancies', label: 'Vacancies', icon: 'M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' },
   { to: '/hr/inbox', label: 'Application Inbox', icon: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z' },
+  { to: '/hr/duplicates', label: 'Duplicates', icon: 'M8 4h10a2 2 0 0 1 2 2v10M4 8h10a2 2 0 0 1 2 2v10H6a2 2 0 0 1-2-2z' },
   { to: '/hr/interviewers', label: 'Interviewers', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8' },
 ];
 
