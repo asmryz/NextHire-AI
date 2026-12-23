@@ -1,8 +1,10 @@
 // backend/controllers/ranking.controller.js
 // SRS 4.5 REQ-34: show HR the ranked list of a vacancy with a per-requirement score breakdown.
 //   GET /api/ranking/:vacancyId
-// Ranks come from the n8n AI Agent (ai_score.rank_no, RANK() by fulfilment %).
+// Rank order is defined in utils/ranking.js (tag first, then fulfilment %), so HR's tag change
+// and Keep/Drop show at once. The n8n rank_no column is no longer used.
 const { pool } = require('../config/db');
+const { RANK_ORDER } = require('../utils/ranking');
 
 const toInt = (v) => {
   const n = Number.parseInt(v, 10);
@@ -32,7 +34,9 @@ async function vacancyRanking(req, res) {
       pool.query(
         `SELECT a.application_id, a.stage, a.review_decision, a.submitted_at,
                 u.full_name, u.email, u.profile_picture_url,
-                s.score_id, s.fulfilment_pct::float AS score, s.rank_no,
+                s.score_id, s.fulfilment_pct::float AS score,
+                CASE WHEN s.score_id IS NOT NULL
+                     THEN RANK() OVER (PARTITION BY (s.score_id IS NULL) ORDER BY ${RANK_ORDER})::int END AS rank_no,
                 s.ai_match_tag, s.final_match_tag, COALESCE(s.final_match_tag, s.ai_match_tag) AS match_tag,
                 EXISTS (SELECT 1 FROM referral r WHERE r.application_id = a.application_id) AS referred,
                 EXISTS (SELECT 1 FROM duplicate_flag f WHERE f.status = 'OPEN'
@@ -41,7 +45,7 @@ async function vacancyRanking(req, res) {
            JOIN users u ON u.user_id = a.candidate_id
            LEFT JOIN ai_score s ON s.application_id = a.application_id AND s.is_current AND s.eval_status = 'EVALUATED'
           WHERE a.vacancy_id = $1 AND a.is_active
-          ORDER BY (s.score_id IS NULL), s.rank_no NULLS LAST, s.fulfilment_pct DESC NULLS LAST, a.submitted_at`,
+          ORDER BY (s.score_id IS NULL), ${RANK_ORDER} NULLS LAST, a.submitted_at`,
         [id]
       ),
       pool.query(

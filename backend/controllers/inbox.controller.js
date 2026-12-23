@@ -11,6 +11,7 @@
 const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const v = require('../utils/validators');
+const { RANK_ORDER } = require('../utils/ranking');
 
 const STAGES = ['APPLIED', 'SHORTLISTED', 'INTERVIEW', 'OFFER', 'HIRED', 'REJECTED'];
 const TAGS = ['STRONG', 'POSSIBLE', 'NOT_A_FIT', 'PENDING'];
@@ -154,12 +155,18 @@ async function getApplication(req, res) {
         [id]
       ),
       pool.query(
-        `SELECT s.score_id, s.version, s.fulfilment_pct::float AS fulfilment_pct, s.rank_no,
+        `SELECT s.score_id, s.version, s.fulfilment_pct::float AS fulfilment_pct,
+                (SELECT r.rank_no FROM (
+                   SELECT a.application_id, RANK() OVER (ORDER BY ${RANK_ORDER})::int AS rank_no
+                     FROM application a
+                     JOIN ai_score s ON s.application_id = a.application_id AND s.is_current AND s.eval_status = 'EVALUATED'
+                    WHERE a.vacancy_id = $2 AND a.is_active) r
+                  WHERE r.application_id = $1) AS rank_no,
                 s.ai_match_tag, s.final_match_tag, s.eval_status, s.evaluated_at,
                 s.overridden_at, o.full_name AS overridden_by_name
            FROM ai_score s LEFT JOIN users o ON o.user_id = s.overridden_by
           WHERE s.application_id = $1 AND s.is_current`,
-        [id]
+        [id, app.vacancy_id]
       ),
       pool.query(
         `SELECT f.flag_id, f.match_reason, f.similarity::float AS similarity, f.status,

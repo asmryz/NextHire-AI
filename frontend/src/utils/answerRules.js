@@ -7,17 +7,27 @@
 //   cleanInput(field, value)   -> blocks impossible typing (letters in a year, 3-digit experience ...)
 //   ruleErrors(fields, answers) -> { [field_id]: 'message' } for answers that are not logical
 
-const MIN_YEAR = 1960;            // earliest graduation / degree year accepted
+const YEARS_BACK = 25;            // graduation / degree year: at most 25 years ago ...
+const AHEAD = 4;                  // ... or up to 4 years ahead (expected, still studying)
 const MAX_EXPERIENCE = 50;        // years
-const AHEAD = 6;                  // a student can enter an expected year up to 6 years ahead
+const WORK_BEFORE_GRAD = 4;       // years of work allowed before graduating (part-time, diploma)
 const MAX_TEXT = 200;
 const MAX_LONG = 2000;
 
 const thisYear = () => new Date().getFullYear();
+const minYear = () => thisYear() - YEARS_BACK;
+const maxYear = () => thisYear() + AHEAD;
+
+// Years for the graduation dropdown, newest first, e.g. ['2030', ..., '2001']
+export function yearOptions() {
+  const out = [];
+  for (let y = maxYear(); y >= minYear(); y -= 1) out.push(String(y));
+  return out;
+}
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
 // What kind of answer a field expects
-function kindOf(f) {
+export function kindOf(f) {
   const key = f.field_key || '';
   const label = str(f.label).toLowerCase();
   if (key === 'full_name') return 'name';
@@ -27,9 +37,11 @@ function kindOf(f) {
   if (key === 'graduation_year') return 'year';
   if (key === 'total_experience') return 'totalExperience';
   if (key === 'key_skills') return 'skills';
+  // HR may rename or add these questions, so the label decides too
+  if ((f.field_type === 'NUMBER' || f.field_type === 'TEXT') && label.includes('year')
+      && /graduat|passing|completion/.test(label)) return 'year';
   if (f.field_type === 'NUMBER') {
-    if (label.includes('experience') && label.includes('year')) return 'experienceYears';
-    if (label.includes('year') && (label.includes('graduat') || label.includes('passing') || label.includes('completion'))) return 'year';
+    if (label.includes('experience')) return 'experienceYears';
     return 'number';
   }
   if (f.field_type === 'TEXT' && /\byear\b/.test(label)) return label.includes('certif') ? 'textWithPastYear' : 'textWithYear';
@@ -82,7 +94,8 @@ function checkOne(f, raw) {
   const v = str(raw).trim();
   if (!v) return null; // "required" is checked separately
   const now = thisYear();
-  const maxYear = now + AHEAD;
+  const lo = minYear();
+  const hi = maxYear();
 
   switch (kindOf(f)) {
     case 'name':
@@ -103,7 +116,7 @@ function checkOne(f, raw) {
     case 'year': {
       if (!/^\d{4}$/.test(v)) return 'Enter a 4-digit year, e.g. 2024.';
       const y = Number(v);
-      if (y < MIN_YEAR || y > maxYear) return `Enter a year between ${MIN_YEAR} and ${maxYear}.`;
+      if (y < lo || y > hi) return `Choose a year between ${lo} and ${hi}.`;
       return null;
     }
     case 'totalExperience':
@@ -117,9 +130,9 @@ function checkOne(f, raw) {
       return null;
     case 'textWithYear':
     case 'textWithPastYear': {
-      const top = kindOf(f) === 'textWithPastYear' ? now : maxYear;
-      const bad = (v.match(/\b(1[0-9]|2[0-9])\d{2}\b/g) || []).map(Number).find((y) => y < MIN_YEAR || y > top);
-      if (bad) return `The year ${bad} is not possible. Use a year between ${MIN_YEAR} and ${top}.`;
+      const top = kindOf(f) === 'textWithPastYear' ? now : hi;
+      const bad = (v.match(/\b(1[0-9]|2[0-9])\d{2}\b/g) || []).map(Number).find((y) => y < lo || y > top);
+      if (bad) return `The year ${bad} is not possible. Use a year between ${lo} and ${top}.`;
       if (repeated(v)) return 'Please enter a real answer.';
       return null;
     }
@@ -184,11 +197,11 @@ export function ruleErrors(fields, answers) {
       });
   }
 
-  // Experience must make sense next to the graduation year (10 years allowed before graduating)
+  // Experience must make sense next to the graduation year
   if (totalYears !== null && gradYear !== null) {
-    const possible = Math.max(0, thisYear() - gradYear) + 10;
+    const possible = Math.max(0, thisYear() - gradYear) + WORK_BEFORE_GRAD;
     if (totalYears > possible) {
-      errors[total.field_id] = `${totalYears} years looks too high for a graduation year of ${gradYear}. Please check.`;
+      errors[total.field_id] = `With graduation in ${gradYear}, total experience can be at most ${possible} years.`;
     }
   }
   return errors;

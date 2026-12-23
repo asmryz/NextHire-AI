@@ -128,7 +128,8 @@ export default function VacancyRanking() {
         <Select className="w-full sm:w-56" label="Match tag" placeholder="All tags" options={TAG_FILTERS} value={tag} onChange={(e) => setTag(e.target.value)} />
         <Select className="w-full sm:w-56" label="HR decision" placeholder="All decisions" options={DECISION_FILTERS} value={decision} onChange={(e) => setDecision(e.target.value)} />
         <p className="pb-2 text-sm italic text-muted sm:ml-auto">
-          Rank = AI requirement-fulfilment %. Hover ✓ / ✗ to see the candidate's answer.
+          Ranked by match tag first (Strong → Possible → Not a Fit, HR's tag if changed), then by fulfilment %.
+          Dropped candidates go last. Hover ✓ / ✗ to see the candidate's answer.
         </p>
       </Card>
 

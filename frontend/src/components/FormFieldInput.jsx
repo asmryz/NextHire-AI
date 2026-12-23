@@ -2,6 +2,7 @@
 // Draws one application-form question in the right control for its type.
 //   <FormFieldInput field={f} value={v} onChange={(val) => ...} error={...} />
 import { Input, RadioGroup, Select, Textarea } from './ui';
+import { kindOf, yearOptions } from '../utils/answerRules';
 
 export const SECTION_LABELS = {
   PERSONAL: 'Personal details',
@@ -28,7 +29,8 @@ export function groupBySection(fields) {
   return groups;
 }
 
-const INPUT_TYPE = { TEXT: 'text', NUMBER: 'number', DATE: 'date', LIST: 'text', URL: 'url', EMAIL: 'email', PHONE: 'tel' };
+// NUMBER is a text box with a number keypad: a type="number" input can show digits the form never saved
+const INPUT_TYPE = { TEXT: 'text', NUMBER: 'text', DATE: 'date', LIST: 'text', URL: 'url', EMAIL: 'email', PHONE: 'tel' };
 
 // Types CNIC as XXXXX-XXXXXXX-X
 const formatCnic = (value) => {
@@ -62,6 +64,21 @@ export default function FormFieldInput({ field: f, value = '', onChange, error, 
       />
     );
   }
+  if (kindOf(f) === 'year') {
+    const now = new Date().getFullYear();
+    return (
+      <Select
+        label={label}
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        placeholder="Select a year"
+        options={yearOptions().map((y) => ({ value: y, label: Number(y) > now ? `${y} (expected)` : y }))}
+        error={error}
+        required={f.is_required}
+        disabled={disabled || readOnly}
+      />
+    );
+  }
   if (f.field_type === 'TEXTAREA') {
     return (
       <Textarea label={label} rows={3} maxLength={2000} value={value} onChange={(e) => onChange?.(e.target.value)} error={error} hint={hint} required={f.is_required} disabled={disabled} readOnly={readOnly} />
@@ -72,10 +89,8 @@ export default function FormFieldInput({ field: f, value = '', onChange, error, 
     <Input
       label={label}
       type={INPUT_TYPE[f.field_type] || 'text'}
-      inputMode={isCnic ? 'numeric' : undefined}
+      inputMode={isCnic ? 'numeric' : f.field_type === 'NUMBER' ? 'decimal' : undefined}
       placeholder={isCnic ? 'XXXXX-XXXXXXX-X' : f.field_type === 'URL' ? 'https://' : undefined}
-      min={f.field_type === 'NUMBER' ? '0' : undefined}
-      step={f.field_type === 'NUMBER' ? 'any' : undefined}
       value={value}
       onChange={(e) => onChange?.(isCnic ? formatCnic(e.target.value) : e.target.value)}
       error={error}

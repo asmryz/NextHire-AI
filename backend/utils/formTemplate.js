@@ -47,7 +47,7 @@ const STANDARD_FIELDS = [
     help_text: 'e.g. BS Computer Science' },
   { section: 'EDUCATION', field_key: 'institution', label: 'University / institute', field_type: 'TEXT', is_required: true },
   { section: 'EDUCATION', field_key: 'graduation_year', label: 'Year of graduation', field_type: 'NUMBER', is_required: true,
-    help_text: '4-digit year, e.g. 2024. Expected year if still studying.' },
+    help_text: 'Choose the year you graduated, or the expected year if you are still studying.' },
 
   // ---- Experience
   { section: 'EXPERIENCE', field_key: 'total_experience', label: 'Total work experience (years)', field_type: 'NUMBER', is_required: true,
