@@ -24,7 +24,8 @@ const LEVELS = ['None', 'Entry level', 'Medium', 'Expert'];
 // Certifications have no minimum: the candidate either holds it or not.
 const MIN_LEVELS = {
   SKILL: ['Entry level', 'Medium', 'Expert'],
-  EXPERIENCE: ['Entry level (0-2 years)', 'Medium (2-5 years)', 'Expert (5+ years)'],
+  // exact minimum years; empty = any experience (more than 0 years)
+  EXPERIENCE: ['1 year', '2 years', '3 years', '4 years', '5 years', '6 years', '7 years', '8 years', '10 years', '12 years', '15 years'],
   QUALIFICATION: ['Entry level', 'Medium', 'Expert'],
   CERTIFICATION: [],
 };
@@ -89,7 +90,7 @@ function requirementFields(r) {
     case 'EXPERIENCE':
       return [
         { ...main, label: `Years of experience in ${r.name}`, field_type: 'NUMBER',
-          help_text: `${required ? `${required}. ` : ''}Cannot be more than your total work experience.` },
+          help_text: `${r.min_value ? `Minimum required: ${r.min_value}. ` : ''}Cannot be more than your total work experience.` },
         { ...extra, label: `Describe your ${r.name} experience (roles, responsibilities)`, field_type: 'TEXTAREA' },
       ];
     case 'QUALIFICATION':

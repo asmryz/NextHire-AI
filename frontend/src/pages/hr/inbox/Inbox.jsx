@@ -105,7 +105,7 @@ export default function Inbox() {
             label="Sort by"
             value={filters.sort}
             onChange={(e) => update({ sort: e.target.value })}
-            options={[{ value: '', label: 'Newest first' }, { value: 'score', label: 'Highest score' }]}
+            options={[{ value: '', label: 'Newest first' }, { value: 'rank', label: 'Best match first' }, { value: 'score', label: 'Highest score' }]}
           />
           <Button variant="secondary" onClick={() => setShowFilters((s) => !s)} aria-expanded={showFilters} aria-controls="inbox-more-filters">
             {showFilters ? 'Hide filters' : `More filters${activeCount ? ` (${activeCount})` : ''}`}

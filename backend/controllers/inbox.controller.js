@@ -48,7 +48,11 @@ async function listInbox(req, res) {
   const stage = STAGES.includes(String(q.stage || '').toUpperCase()) ? String(q.stage).toUpperCase() : null;
   const search = q.search ? String(q.search).trim() : null;
   const decision = DECISIONS.includes(String(q.decision || '').toUpperCase()) ? String(q.decision).toUpperCase() : null;
-  const sortByScore = q.sort === 'score';
+  // Newest first (default), Highest score, or Best match first (same order as the Ranking page)
+  const ORDER = {
+    score: 's.fulfilment_pct DESC NULLS LAST, a.submitted_at DESC',
+    rank: `(s.score_id IS NULL), ${RANK_ORDER}, a.submitted_at DESC`,
+  }[q.sort] || 'a.submitted_at DESC';
   const page = toInt(q.page) || 1;
   const limit = Math.min(toInt(q.limit) || 15, 50);
 
@@ -82,7 +86,7 @@ async function listInbox(req, res) {
           AND ($7::application_stage IS NULL OR a.stage = $7)
           AND ($8::text IS NULL OR u.full_name ILIKE '%' || $8 || '%')
           AND ($11::review_decision_type IS NULL OR a.review_decision = $11)
-        ORDER BY ${sortByScore ? 's.fulfilment_pct DESC NULLS LAST, a.submitted_at DESC' : 'a.submitted_at DESC'}
+        ORDER BY ${ORDER}
         LIMIT $9 OFFSET $10`,
       [vacancyId, from, to, minScore, maxScore, tag, stage, search, limit, (page - 1) * limit, decision]
     );

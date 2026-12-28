@@ -15,7 +15,8 @@ const REQ_TYPES = [
 
 const MIN_LEVELS = {
   SKILL: ['Entry level', 'Medium', 'Expert'],
-  EXPERIENCE: ['Entry level (0-2 years)', 'Medium (2-5 years)', 'Expert (5+ years)'],
+  // exact minimum years; empty = any experience (more than 0 years)
+  EXPERIENCE: ['1 year', '2 years', '3 years', '4 years', '5 years', '6 years', '7 years', '8 years', '10 years', '12 years', '15 years'],
   QUALIFICATION: ['Entry level', 'Medium', 'Expert'],
   CERTIFICATION: [],
 };
@@ -483,8 +484,8 @@ export default function VacancyEditor() {
                     />
                     {r.req_type !== 'CERTIFICATION' && (
                       <Select
-                        label="Minimum"
-                        placeholder="Any level"
+                        label={r.req_type === 'EXPERIENCE' ? 'Minimum years' : 'Minimum'}
+                        placeholder={r.req_type === 'EXPERIENCE' ? 'Any experience' : 'Any level'}
                         options={minOptions(r.req_type, r.min_value)}
                         value={r.min_value}
                         onChange={(ev) => updateReq(r.key, { min_value: ev.target.value })}
