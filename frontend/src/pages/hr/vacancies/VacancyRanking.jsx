@@ -29,6 +29,13 @@ function Stat({ label, value, tone = 'text-brown' }) {
   );
 }
 
+// Why two candidates with the same % are ranked apart
+function MustHaves({ missed }) {
+  return missed > 0
+    ? <span className="text-xs font-medium text-danger">Missed {missed} must-have{missed > 1 ? 's' : ''}</span>
+    : <span className="text-xs font-medium text-success">All must-haves met</span>;
+}
+
 function RankBadge({ rank }) {
   const top = rank === 1 ? 'bg-amber text-brown' : rank <= 3 ? 'bg-brown text-cream' : 'bg-cream-soft text-brown';
   return (
@@ -96,6 +103,7 @@ export default function VacancyRanking() {
   if (!data) return <div className="flex justify-center py-20 text-rust"><Spinner label="Loading ranking" /></div>;
 
   const { vacancy, requirements, pending, summary } = data;
+  const hasMust = requirements.some((r) => r.is_mandatory);
   const filtered = Boolean(tag || decision);
 
   return (
@@ -128,8 +136,8 @@ export default function VacancyRanking() {
         <Select className="w-full sm:w-56" label="Match tag" placeholder="All tags" options={TAG_FILTERS} value={tag} onChange={(e) => setTag(e.target.value)} />
         <Select className="w-full sm:w-56" label="HR decision" placeholder="All decisions" options={DECISION_FILTERS} value={decision} onChange={(e) => setDecision(e.target.value)} />
         <p className="pb-2 text-sm italic text-muted sm:ml-auto">
-          Ranked by match tag first (Strong → Possible → Not a Fit, HR's tag if changed), then by fulfilment %.
-          Dropped candidates go last. Hover ✓ / ✗ to see the candidate's answer.
+          Ranked by match tag (Strong → Possible → Not a Fit, HR's tag if changed), then candidates who meet every
+          must-have requirement, then fulfilment %. Dropped candidates go last. Hover ✓ / ✗ to see the candidate's answer.
         </p>
       </Card>
 
@@ -159,6 +167,7 @@ export default function VacancyRanking() {
                     <Badge status={c.match_tag} />
                     <Flags c={c} />
                   </div>
+                  {hasMust && <MustHaves missed={c.mandatory_missed} />}
                   <ul className="grid gap-1.5 sm:grid-cols-2">
                     {requirements.map((r) => (
                       <li key={r.requirement_id} className="flex items-center justify-between gap-2 rounded-lg bg-paper px-3 py-1.5 text-sm">
@@ -211,6 +220,7 @@ export default function VacancyRanking() {
                             <span className="font-semibold">{Math.round(c.score)}%</span>
                           </span>
                           <Badge status={c.match_tag} />
+                          {hasMust && <MustHaves missed={c.mandatory_missed} />}
                         </div>
                       </td>
                       {requirements.map((r) => (

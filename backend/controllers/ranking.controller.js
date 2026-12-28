@@ -1,10 +1,10 @@
 // backend/controllers/ranking.controller.js
 // SRS 4.5 REQ-34: show HR the ranked list of a vacancy with a per-requirement score breakdown.
 //   GET /api/ranking/:vacancyId
-// Rank order is defined in utils/ranking.js (tag first, then fulfilment %), so HR's tag change
+// Rank order is defined in utils/ranking.js (tag, then missed must-haves, then fulfilment %), so HR's tag change
 // and Keep/Drop show at once. The n8n rank_no column is no longer used.
 const { pool } = require('../config/db');
-const { RANK_ORDER } = require('../utils/ranking');
+const { RANK_ORDER, MANDATORY_MISSED } = require('../utils/ranking');
 
 const toInt = (v) => {
   const n = Number.parseInt(v, 10);
@@ -38,6 +38,7 @@ async function vacancyRanking(req, res) {
                 CASE WHEN s.score_id IS NOT NULL
                      THEN RANK() OVER (PARTITION BY (s.score_id IS NULL) ORDER BY ${RANK_ORDER})::int END AS rank_no,
                 s.ai_match_tag, s.final_match_tag, COALESCE(s.final_match_tag, s.ai_match_tag) AS match_tag,
+                CASE WHEN s.score_id IS NOT NULL THEN ${MANDATORY_MISSED}::int END AS mandatory_missed,
                 EXISTS (SELECT 1 FROM referral r WHERE r.application_id = a.application_id) AS referred,
                 EXISTS (SELECT 1 FROM duplicate_flag f WHERE f.status = 'OPEN'
                          AND (f.application_id = a.application_id OR f.matched_application_id = a.application_id)) AS possible_duplicate
