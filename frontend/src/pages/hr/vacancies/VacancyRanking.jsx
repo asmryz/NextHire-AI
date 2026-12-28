@@ -135,10 +135,6 @@ export default function VacancyRanking() {
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <Select className="w-full sm:w-56" label="Match tag" placeholder="All tags" options={TAG_FILTERS} value={tag} onChange={(e) => setTag(e.target.value)} />
         <Select className="w-full sm:w-56" label="HR decision" placeholder="All decisions" options={DECISION_FILTERS} value={decision} onChange={(e) => setDecision(e.target.value)} />
-        <p className="pb-2 text-sm italic text-muted sm:ml-auto">
-          Ranked by match tag (Strong → Possible → Not a Fit, HR's tag if changed), then candidates who meet every
-          must-have requirement, then fulfilment %. Dropped candidates go last. Hover ✓ / ✗ to see the candidate's answer.
-        </p>
       </Card>
 
       {/* ---------------- Ranked candidates ---------------- */}

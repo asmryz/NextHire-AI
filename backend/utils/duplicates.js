@@ -47,7 +47,7 @@ async function loadFingerprint(db, applicationId) {
        LEFT JOIN application_answer ans ON ans.application_id = a.application_id
        LEFT JOIN form_field f ON f.field_id = ans.field_id
       WHERE a.application_id = $1
-      GROUP BY a.application_id, u.user_id, p.user_id`,
+      GROUP BY a.application_id, u.user_id, p.profile_id`, // group by the primary key, so p.cnic / p.phone may be selected
     [applicationId]
   );
   const r = rows[0];
