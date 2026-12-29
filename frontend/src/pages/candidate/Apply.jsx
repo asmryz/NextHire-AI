@@ -3,7 +3,7 @@
 // SRS 4.3: the position-specific structured form (no CV), optional portfolio link,
 // validation, submit -> confirmation email. Personal details are pre-filled from the profile.
 // Logical limits (years, experience, names, phone ...) come from utils/answerRules.js.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from '../../services/api';
 import { Alert, Button, Input, Spinner } from '../../components/ui';
@@ -11,11 +11,13 @@ import FormFieldInput, { groupBySection } from '../../components/FormFieldInput'
 import LottiePlayer from '../../components/LottiePlayer';
 import BackButton from '../../components/candidate/BackButton';
 import successAnimation from '../../assets/success-check.json';
-import { cleanInput, ruleErrors } from '../../utils/answerRules';
+import { cleanInput, kindOf, ruleErrors } from '../../utils/answerRules';
 
 const URL_RE = /^https?:\/\/[^\s.]+\.[^\s]{2,}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const GENDER = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' };
+// Personal details and qualification come from the profile and are locked in the form
+const LOCKED_KEYS = ['full_name', 'email', 'phone', 'cnic', 'gender', 'city', 'highest_qualification', 'graduation_year'];
 
 // Answers taken from the candidate's profile (SRS: profile details pre-fill applications)
 function prefill(fields, profile) {
@@ -28,6 +30,7 @@ function prefill(fields, profile) {
     city: profile.city,
     gender: GENDER[profile.gender],
     highest_qualification: profile.highest_qualification,
+    graduation_year: profile.qualification_year,
   };
   const out = {};
   for (const f of fields) {
@@ -46,8 +49,13 @@ export default function Apply() {
   const [data, setData] = useState(null);
   const [answers, setAnswers] = useState({});
   const [portfolio, setPortfolio] = useState('');
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState({});   // errors sent back by the server
+  const [touched, setTouched] = useState({});  // fields the candidate has changed (errors show at once)
+  const [submitted, setSubmitted] = useState(false);
+  const [locked, setLocked] = useState({});    // field_id -> true when the value comes from the profile
+  const [birthYear, setBirthYear] = useState(null); // from the profile, only to check what experience is possible
   const [message, setMessage] = useState('');
+  const [badFields, setBadFields] = useState([]); // [{ id, label }] listed in the alert after Submit
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
@@ -56,18 +64,30 @@ export default function Apply() {
     Promise.all([api.get(`/candidate/vacancies/${id}`), api.get('/candidate/profile').catch(() => ({ data: {} }))])
       .then(([vac, prof]) => {
         setData(vac.data);
-        setAnswers(prefill(vac.data.vacancy.form_fields, prof.data.profile));
+        const filled = prefill(vac.data.vacancy.form_fields, prof.data.profile);
+        setBirthYear(Number(String(prof.data.profile?.date_of_birth || '').slice(0, 4)) || null);
+        setAnswers(filled);
+        setLocked(Object.fromEntries(vac.data.vacancy.form_fields
+          .filter((f) => LOCKED_KEYS.includes(f.field_key) && filled[f.field_id])
+          .map((f) => [f.field_id, true])));
       })
       .catch((err) => setMessage(getErrorMessage(err)))
       .finally(() => setLoading(false));
   }, [id]);
 
   const setAnswer = (fieldId, value) => {
-    setAnswers((a) => ({ ...a, [fieldId]: value }));
+    const f = data?.vacancy.form_fields.find((x) => x.field_id === fieldId);
+    // "No" to a qualification question: its degree / year box is not needed any more
+    const related = f && f.requirement_id && f.field_type === 'RADIO' && value === 'No'
+      ? data.vacancy.form_fields.filter((x) => x.requirement_id === f.requirement_id && kindOf(x) === 'degreeDetail')
+      : [];
+    setAnswers((a) => ({ ...a, [fieldId]: value, ...Object.fromEntries(related.map((x) => [x.field_id, ''])) }));
+    setTouched((t) => ({ ...t, [fieldId]: true }));
     setErrors((e) => ({ ...e, [fieldId]: '' }));
   };
 
-  const validate = (fields) => {
+  // Every problem in the form right now (pure: used live while typing and on submit)
+  const findErrors = (fields) => {
     const e = {};
     for (const f of fields) {
       const v = String(answers[f.field_id] ?? '').trim();
@@ -81,18 +101,28 @@ export default function Apply() {
       if (f.field_key === 'cnic' && !/^\d{5}-\d{7}-\d$/.test(v)) e[f.field_id] = 'Please enter a valid CNIC (XXXXX-XXXXXXX-X).';
     }
     // Logical checks: year ranges, max experience, skill years <= total years, names, phone ...
-    Object.entries(ruleErrors(fields, answers)).forEach(([fieldId, msg]) => {
+    Object.entries(ruleErrors(fields, answers, { birthYear })).forEach(([fieldId, msg]) => {
       if (!e[fieldId]) e[fieldId] = msg;
     });
     if (portfolio.trim() && !URL_RE.test(portfolio.trim())) e.portfolio_link = 'Please enter a valid URL';
-    setErrors(e);
-    return Object.keys(e).length === 0;
+    return e;
   };
+
+  const live = useMemo(() => (data ? findErrors(data.vacancy.form_fields) : {}), [data, answers, portfolio, birthYear]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Server errors first; otherwise a field shows its problem as soon as it is changed (or after Submit)
+  const errorFor = (id) => errors[id] || ((submitted || touched[id]) ? live[id] : '') || '';
+
+  const goTo = (id) => document.getElementById(`field-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!validate(data.vacancy.form_fields)) {
-      setMessage('Please correct the highlighted fields.');
+    setSubmitted(true);
+    const bad = data.vacancy.form_fields.filter((f) => live[f.field_id]).map((f) => ({ id: f.field_id, label: f.label }));
+    if (live.portfolio_link) bad.push({ id: 'portfolio', label: 'Portfolio / context link' });
+    setBadFields(bad);
+    if (bad.length) {
+      setMessage(`Please correct ${bad.length === 1 ? 'this answer' : `these ${bad.length} answers`} before submitting:`);
+      goTo(bad[0].id);
       return;
     }
     setSubmitting(true);
@@ -104,6 +134,7 @@ export default function Apply() {
     } catch (err) {
       const apiErrors = err.response?.data?.errors || {};
       setErrors({ ...(apiErrors.answers || {}), ...(apiErrors.portfolio_link ? { portfolio_link: apiErrors.portfolio_link } : {}) });
+      setBadFields(data.vacancy.form_fields.filter((f) => apiErrors.answers?.[f.field_id]).map((f) => ({ id: f.field_id, label: f.label })));
       setMessage(getErrorMessage(err)); // keeps the form data on screen (SRS exception flow)
     } finally {
       setSubmitting(false);
@@ -145,6 +176,13 @@ export default function Apply() {
   const required = v.form_fields.filter((f) => f.is_required);
   const progress = required.length ? Math.round((required.filter(filled).length / required.length) * 100) : 100;
   const WIDE = ['TEXTAREA', 'LIST', 'RADIO'];
+  const completedYearId = v.form_fields.find((f) => f.field_key === 'graduation_year')?.field_id;
+  // the Yes / No / Currently studying answer that a degree box belongs to
+  const mainAnswerFor = (f) => {
+    if (kindOf(f) !== 'degreeDetail') return '';
+    const main = v.form_fields.find((m) => m.requirement_id === f.requirement_id && m.field_type === 'RADIO');
+    return main ? answers[main.field_id] || '' : 'Yes';
+  };
 
   return (
     <div className="flex flex-col">
@@ -152,7 +190,7 @@ export default function Apply() {
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 sm:px-8">
           <BackButton to={`/candidate/vacancies/${v.vacancy_id}`}>Back to vacancy</BackButton>
           <div>
-            <p className="text-sm text-muted">{v.department}</p>
+            <p><span className="inline-flex rounded-full bg-amber px-3 py-1 text-sm font-bold text-brown">{v.department}</span></p>
             <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight sm:text-[34px]">Apply for {v.title}</h1>
             <p className="mt-2 text-sm italic text-muted">Fields marked * are required. No CV upload is needed.</p>
           </div>
@@ -174,7 +212,23 @@ export default function Apply() {
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             {/* ---------------- The form ---------------- */}
             <form id="apply-form" onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-5">
-              <Alert type="error">{message}</Alert>
+              {message && (
+                <Alert type="error">
+                  {message}
+                  {badFields.length > 0 && (
+                    <ul className="mt-2 list-disc pl-5">
+                      {/* only the ones still wrong: the list shrinks while the candidate fixes them */}
+                      {badFields.filter((b) => (b.id === 'portfolio' ? live.portfolio_link : errorFor(b.id))).map((b) => (
+                        <li key={b.id}>
+                          <button type="button" onClick={() => goTo(b.id)} className="text-left underline underline-offset-2">
+                            {b.label}: {b.id === 'portfolio' ? live.portfolio_link : errorFor(b.id)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Alert>
+              )}
               {groups.map((g, gi) => (
                 <section key={`${g.section}-${gi}`} id={`sec-${gi}`} className="scroll-mt-24 rounded-2xl border border-line bg-white p-5 sm:p-6">
                   <h2 className="flex items-center gap-2.5 text-lg font-semibold">
@@ -183,13 +237,15 @@ export default function Apply() {
                   </h2>
                   <div className="mt-5 grid gap-x-5 gap-y-4 md:grid-cols-2">
                     {g.fields.map((f) => (
-                      <div key={f.field_id} className={WIDE.includes(f.field_type) ? 'md:col-span-2' : ''}>
+                      <div key={f.field_id} id={`field-${f.field_id}`} className={`scroll-mt-28 ${WIDE.includes(f.field_type) || kindOf(f) === 'degreeDetail' ? 'md:col-span-2' : ''}`}>
                         <FormFieldInput
                           field={f}
                           value={answers[f.field_id] || ''}
                           onChange={(val) => setAnswer(f.field_id, cleanInput(f, val))}
-                          error={errors[f.field_id]}
-                          readOnly={f.field_key === 'email'}
+                          error={errorFor(f.field_id)}
+                          locked={Boolean(locked[f.field_id])}
+                          mainAnswer={mainAnswerFor(f)}
+                          completedYear={Number(answers[completedYearId]) || null}
                         />
                       </div>
                     ))}
@@ -197,15 +253,15 @@ export default function Apply() {
                 </section>
               ))}
 
-              <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+              <section id="field-portfolio" className="scroll-mt-28 rounded-2xl border border-line bg-white p-5 sm:p-6">
                 <Input
                   label="Portfolio / context link (optional)"
                   type="url"
                   placeholder="https://github.com/your-name"
-                  hint="GitHub, LinkedIn or personal site. Not used for scoring."
+                  hint="Your GitHub, LinkedIn or personal website."
                   value={portfolio}
-                  onChange={(e) => { setPortfolio(e.target.value); setErrors((x) => ({ ...x, portfolio_link: '' })); }}
-                  error={errors.portfolio_link}
+                  onChange={(e) => { setPortfolio(e.target.value); setTouched((t) => ({ ...t, portfolio: true })); setErrors((x) => ({ ...x, portfolio_link: '' })); }}
+                  error={errors.portfolio_link || ((submitted || touched.portfolio) ? live.portfolio_link : '')}
                 />
               </section>
 
@@ -221,7 +277,7 @@ export default function Apply() {
               <div>
                 <p className="text-xs text-muted">Applying for</p>
                 <p className="mt-0.5 font-semibold leading-snug">{v.title}</p>
-                <p className="text-xs italic text-muted">{v.department}</p>
+                <p className="text-xs font-semibold text-brown">{v.department}</p>
               </div>
               <div>
                 <div className="flex justify-between text-sm">

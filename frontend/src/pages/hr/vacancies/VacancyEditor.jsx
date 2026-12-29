@@ -113,10 +113,13 @@ export default function VacancyEditor() {
 
   // ---------------------------------------------------------- derived state
   const status = vacancy?.status || 'DRAFT';
-  const readOnly = status === 'CLOSED' || status === 'FILLED';
+  const readOnly = status === 'FILLED';
+  const isClosed = status === 'CLOSED';
   const hasApplicants = (vacancy?.applicants || 0) > 0;
-  // Locked = has applications: details, requirements and form are frozen, only the end date stays editable
-  const locked = readOnly || hasApplicants;
+  // Locked = has applications or closed: details, requirements and form are frozen, only the end date stays editable.
+  // A closed vacancy reopens when HR sets a new end date (today or later).
+  const locked = readOnly || isClosed || hasApplicants;
+  const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
   const totalWeight = useMemo(
     () => Math.round(requirements.reduce((s, r) => s + (Number(r.weightage) || 0), 0) * 100) / 100,
     [requirements]
@@ -337,7 +340,7 @@ export default function VacancyEditor() {
     );
   }
 
-  const saveLabel = hasApplicants && !readOnly ? 'Save end date' : status === 'DRAFT' ? 'Save draft' : 'Save changes';
+  const saveLabel = isClosed ? 'Reopen with new end date' : hasApplicants && !readOnly ? 'Save end date' : status === 'DRAFT' ? 'Save draft' : 'Save changes';
   const canPublish = status === 'DRAFT' && !readOnly;
   const checklist = [
     { label: 'Title and department', ok: Boolean(details.title.trim() && details.department_id) },
@@ -397,9 +400,14 @@ export default function VacancyEditor() {
       {deptError && <Alert type="error">{deptError}</Alert>}
 
       {readOnly && (
-        <LockNotice title="This vacancy is closed">It can be viewed but not changed.</LockNotice>
+        <LockNotice title="This vacancy is filled">It can be viewed but not changed.</LockNotice>
       )}
-      {!readOnly && hasApplicants && (
+      {isClosed && (
+        <LockNotice title="This vacancy is closed">
+          To accept applications again, choose a new end date (today or later) and press "Reopen with new end date".
+        </LockNotice>
+      )}
+      {!readOnly && !isClosed && hasApplicants && (
         <LockNotice title="This vacancy is locked">
           Candidates have already applied, so the details, requirements and form cannot change.
         </LockNotice>
@@ -434,13 +442,13 @@ export default function VacancyEditor() {
                 label="End date"
                 name="end_date"
                 type="date"
-                min={details.start_date || undefined}
+                min={isClosed ? today : details.start_date || undefined}
                 value={details.end_date}
                 onChange={onDetail}
                 error={errors.end_date}
-                hint={hasApplicants && !readOnly ? 'Still editable: extend the deadline if needed.' : 'Last day to apply.'}
+                hint={isClosed ? 'Choose today or a later date to reopen this vacancy.' : hasApplicants && !readOnly ? 'Still editable: extend the deadline if needed.' : 'Last day to apply.'}
                 disabled={readOnly}
-                className={hasApplicants && !readOnly ? 'rounded-xl bg-cream-soft p-2 ring-1 ring-amber/40' : ''}
+                className={(hasApplicants || isClosed) && !readOnly ? 'rounded-xl bg-cream-soft p-2 ring-1 ring-amber/40' : ''}
               />
               <Textarea label="Description" name="description" rows={4} value={details.description} onChange={onDetail} disabled={locked} className="sm:col-span-2" hint="Role summary, responsibilities and benefits." />
             </div>
@@ -639,7 +647,7 @@ export default function VacancyEditor() {
             {locked && (
               <div className="flex items-start gap-2.5 rounded-xl bg-cream-soft p-3 text-sm text-brown">
                 <LockIcon className="mt-0.5 shrink-0" />
-                <span>{readOnly ? 'Closed vacancies are read-only.' : 'Locked after the first application. Only the end date can change.'}</span>
+                <span>{readOnly ? 'Filled vacancies are read-only.' : isClosed ? 'Closed. Set a new end date to reopen it.' : 'Locked after the first application. Only the end date can change.'}</span>
               </div>
             )}
 
@@ -761,7 +769,7 @@ function FormPreview({ fields, title }) {
             ))}
           </section>
         ))}
-        <Input label="Portfolio / context link (optional)" type="url" hint="Not used for scoring." disabled />
+        <Input label="Portfolio / context link (optional)" type="url" hint="Your GitHub, LinkedIn or personal website." disabled />
         <div>
           <Button disabled>Submit application</Button>
         </div>

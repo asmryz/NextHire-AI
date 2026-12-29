@@ -23,7 +23,14 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    // No reply at all (backend still starting or restarting): wait 2 s and try once more
+    const cfg = error.config;
+    if (!error.response && cfg && !cfg._retried && error.code === 'ERR_NETWORK') {
+      cfg._retried = true;
+      await new Promise((r) => setTimeout(r, 2000));
+      return api(cfg);
+    }
     const status = error.response?.status;
     const code = error.response?.data?.code;
     const isLoginCall = error.config?.url?.includes('/auth/login');

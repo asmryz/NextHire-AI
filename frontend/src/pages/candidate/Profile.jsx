@@ -7,12 +7,20 @@ import { useAuth } from '../../context/AuthContext';
 import api, { getErrorMessage, getFieldErrors } from '../../services/api';
 import Icon from '../../components/candidate/Icon';
 import ProgressRing from '../../components/candidate/ProgressRing';
-import { Alert, Avatar, Button, Input, RadioGroup, Select, Spinner } from '../../components/ui';
+import { Alert, Avatar, Button, Input, RadioGroup, SearchSelect, Select, Spinner } from '../../components/ui';
+import { CITIES } from '../../utils/pakistan';
+import { AGE_MAX, AGE_MIN, qualificationYearRange } from '../../utils/answerRules';
 
 const GENDER_TO_LABEL = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' };
+// Pakistani CNIC: last digit odd = male, even = female
+const genderFromCnic = (cnic) => {
+  const d = String(cnic || '').replace(/\D/g, '');
+  if (d.length !== 13) return '';
+  return Number(d[12]) % 2 === 1 ? 'MALE' : 'FEMALE';
+};
 const LABEL_TO_GENDER = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
 const QUALIFICATIONS = ['Matric / O-Level', 'Intermediate / A-Level', 'Diploma', "Bachelor's", "Master's", 'MPhil / PhD'];
-const CHECKLIST = ['Full name', 'Phone number', 'Gender', 'City', 'Address', 'Highest qualification', 'Profile picture'];
+const CHECKLIST = ['Full name', 'Phone number', 'Gender', 'City', 'Address', 'Highest qualification', 'Qualification year', 'Date of birth', 'Profile picture'];
 const MAX_BYTES = 2 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -32,7 +40,7 @@ export default function Profile() {
   const fileRef = useRef(null);
 
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState({ full_name: '', phone: '', address: '', city: '', gender: '', highest_qualification: '' });
+  const [form, setForm] = useState({ full_name: '', phone: '', address: '', city: '', gender: '', highest_qualification: '', qualification_year: '', date_of_birth: '' });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState({ type: '', text: '' });
   const [loading, setLoading] = useState(true);
@@ -46,8 +54,10 @@ export default function Profile() {
       phone: p.phone || '',
       address: p.address || '',
       city: p.city || '',
-      gender: p.gender || '',
+      gender: genderFromCnic(p.cnic) || p.gender || '',
       highest_qualification: p.highest_qualification || '',
+      qualification_year: p.qualification_year ? String(p.qualification_year) : '',
+      date_of_birth: p.date_of_birth || '',
     });
   };
 
@@ -65,19 +75,23 @@ export default function Profile() {
   };
   const onChange = (e) => {
     const { name, value } = e.target;
-    set(name, name === 'phone' ? value.replace(/[^\d+]/g, '').slice(0, 13) : value);
+    set(name, name === 'phone' ? value.replace(/\D/g, '').slice(0, 11) : value);
   };
 
   const onSave = async (e) => {
     e.preventDefault();
     const next = {};
+    const age = form.date_of_birth ? new Date().getFullYear() - Number(form.date_of_birth.slice(0, 4)) : 0;
     if (!form.full_name.trim()) next.full_name = 'This field is required.';
     if (!form.phone) next.phone = 'This field is required.';
-    else if (!/^\+?\d{10,15}$/.test(form.phone)) next.phone = 'Please enter a valid phone number.';
+    else if (!/^03\d{9}$/.test(form.phone)) next.phone = 'Enter an 11-digit mobile number starting with 03.';
     if (!form.gender) next.gender = 'Please select your gender.';
     if (!form.city.trim()) next.city = 'This field is required.';
     if (!form.address.trim()) next.address = 'This field is required.';
     if (!form.highest_qualification) next.highest_qualification = 'This field is required.';
+    if (!form.date_of_birth) next.date_of_birth = 'Please enter your date of birth.';
+    else if (age < AGE_MIN || age > AGE_MAX) next.date_of_birth = `Age must be between ${AGE_MIN} and ${AGE_MAX} years.`;
+    if (!form.qualification_year) next.qualification_year = 'Choose the year you completed it.';
     setErrors(next);
     if (Object.keys(next).length) {
       setMessage({ type: 'error', text: 'Please fill in the highlighted fields.' });
@@ -146,6 +160,17 @@ export default function Profile() {
   if (loading) return <div className="flex justify-center py-24 text-rust"><Spinner label="Loading profile" /></div>;
 
   const complete = profile?.completeness === 100;
+  const cnicGender = genderFromCnic(profile?.cnic);
+  const thisYear = new Date().getFullYear();
+  const birthYear = Number(form.date_of_birth.slice(0, 4)) || null;
+  const qualYears = (() => {
+    const [lo, hi] = qualificationYearRange(birthYear, form.highest_qualification);
+    const out = [];
+    for (let y = hi; y >= lo; y -= 1) out.push({ value: String(y), label: String(y) });
+    return out;
+  })();
+  const dobMax = `${thisYear - AGE_MIN}-12-31`;
+  const dobMin = `${thisYear - AGE_MAX}-01-01`;
   const qualificationOptions = [
     ...QUALIFICATIONS,
     ...(form.highest_qualification && !QUALIFICATIONS.includes(form.highest_qualification) ? [form.highest_qualification] : []),
@@ -246,9 +271,10 @@ export default function Profile() {
                   <RadioGroup
                     label="Gender"
                     name="gender"
-                    options={['Male', 'Female', 'Other']}
+                    options={cnicGender ? [GENDER_TO_LABEL[cnicGender]] : ['Male', 'Female']}
                     value={GENDER_TO_LABEL[form.gender] || ''}
                     onChange={(label) => set('gender', LABEL_TO_GENDER[label])}
+                    hint={cnicGender ? 'Set from your CNIC (its last digit).' : undefined}
                     error={errors.gender}
                     required
                   />
@@ -258,12 +284,15 @@ export default function Profile() {
               <Section title="Contact details" subtitle="We use these to reach you about your applications.">
                 <Input label="Email" value={profile.email} disabled hint="Email cannot be changed." />
                 <Input label="Phone number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="03XXXXXXXXX" value={form.phone} onChange={onChange} error={errors.phone} required />
-                <Input label="City" name="city" autoComplete="address-level2" placeholder="e.g. Karachi" value={form.city} onChange={onChange} error={errors.city} required />
+                <SearchSelect label="City" options={CITIES} placeholder="Search your city" value={form.city} onChange={(c) => set('city', c)} error={errors.city} required />
                 <Input label="Address" name="address" autoComplete="street-address" placeholder="House, street, area" value={form.address} onChange={onChange} error={errors.address} required />
               </Section>
 
               <Section title="Identity and education">
                 <Input label="CNIC" value={profile.cnic || ''} disabled hint="CNIC cannot be changed." />
+                <Input label="Date of birth" name="date_of_birth" type="date" min={dobMin} max={dobMax}
+                  value={form.date_of_birth} onChange={onChange} error={errors.date_of_birth} required
+                  hint="Only used to check that experience answers are possible." />
                 <Select
                   label="Highest qualification"
                   name="highest_qualification"
@@ -272,6 +301,17 @@ export default function Profile() {
                   value={form.highest_qualification}
                   onChange={onChange}
                   error={errors.highest_qualification}
+                  required
+                />
+                <Select
+                  label="Year you completed it"
+                  name="qualification_year"
+                  placeholder={form.date_of_birth && form.highest_qualification ? 'Select a year' : 'Choose date of birth and qualification first'}
+                  options={form.date_of_birth && form.highest_qualification ? qualYears : []}
+                  value={form.qualification_year}
+                  onChange={onChange}
+                  error={errors.qualification_year}
+                  hint="The year you passed your highest qualification, e.g. Intermediate in 2021."
                   required
                 />
               </Section>

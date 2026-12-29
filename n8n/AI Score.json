@@ -4,7 +4,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT a.application_id\n  FROM application a\n WHERE a.is_active\n   AND NOT EXISTS (SELECT 1 FROM ai_score s\n                    WHERE s.application_id = a.application_id\n                      AND s.is_current AND s.eval_status = 'EVALUATED')\n ORDER BY a.submitted_at\n LIMIT 5;",
+        "query": "SELECT a.application_id\n  FROM application a\n WHERE a.is_active\n   AND NOT EXISTS (SELECT 1 FROM ai_score s\n                    WHERE s.application_id = a.application_id\n                      AND s.is_current AND s.eval_status = 'EVALUATED')\n ORDER BY a.submitted_at DESC\n LIMIT 5;",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",
@@ -64,8 +64,8 @@
         "modelId": {
           "__rl": true,
           "mode": "list",
-          "value": "models/gemini-3-flash-preview",
-          "cachedResultName": "models/gemini-3-flash-preview",
+          "value": "models/gemini-3.8-flash",
+          "cachedResultName": "models/gemini-3.8-flash",
           "cachedResultUrl": ""
         },
         "messages": {

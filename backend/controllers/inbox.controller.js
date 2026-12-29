@@ -8,6 +8,7 @@
 //   REQ-28 applications without an AI score are marked "Pending evaluation"
 // SRS 4.7 HR review: HR can change the AI match tag (override) and mark Keep / Drop.
 // Also: HR dashboard analytics, employee referral details, application audit log.
+const { closeEndedVacancies } = require('../utils/vacancyStatus');
 const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const v = require('../utils/validators');
@@ -382,6 +383,7 @@ async function setDecision(req, res) {
 // GET /api/inbox/analytics   everything the HR dashboard shows, in one call
 async function analytics(req, res) {
   try {
+    await closeEndedVacancies().catch(() => {}); // end date passed -> Closed before counting
     const [kpi, trend, stages, tags, departments, vacancies, recent] = await Promise.all([
       pool.query(`
         SELECT

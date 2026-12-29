@@ -1,8 +1,11 @@
 
 
+const { STILL_ACTIVE } = require('../utils/vacancyStatus');
 const { pool } = require('../config/db');
 const { uploadProfilePicture, deleteImage } = require('../utils/cloudinary');
-const { isPhone, cleanPhone } = require('../utils/validators');
+const { cleanPhone, genderFromCnic } = require('../utils/validators');
+const { CITIES } = require('../utils/pakistan');
+const { AGE_MIN, AGE_MAX, qualificationYearRange } = require('../utils/answerRules');
 const { profileStatus, getProfileStatus, PROFILE_INCOMPLETE_MESSAGE } = require('../utils/profile');
 
 const GENDERS = ['MALE', 'FEMALE', 'OTHER']; 
@@ -18,7 +21,8 @@ const formatCnic = (c) => (c && c.length === 13 ? `${c.slice(0, 5)}-${c.slice(5,
 async function loadProfile(userId) {
   const { rows } = await pool.query(
     `SELECT u.user_id, u.full_name, u.email, u.profile_picture_url,
-            p.cnic, p.phone, p.address, p.city, p.gender, p.highest_qualification, p.updated_at
+            p.cnic, p.phone, p.address, p.city, p.gender, p.highest_qualification, p.updated_at,
+            p.qualification_year, to_char(p.date_of_birth, 'YYYY-MM-DD') AS date_of_birth
        FROM users u
        LEFT JOIN candidate_profile p ON p.user_id = u.user_id
       WHERE u.user_id = $1`,
@@ -30,7 +34,8 @@ async function loadProfile(userId) {
   return {
     ...p,
     cnic: formatCnic(p.cnic),
-    gender: p.gender && p.gender !== 'NOT_SPECIFIED' ? p.gender : '',
+    // the CNIC decides (last digit odd = male, even = female); older profiles may have saved another value
+    gender: genderFromCnic(p.cnic) || (p.gender && p.gender !== 'NOT_SPECIFIED' ? p.gender : ''),
     completeness,
     missing, // labels of empty fields, e.g. ['City', 'Profile picture']
   };
@@ -59,20 +64,43 @@ async function updateProfile(req, res) {
   const city = b.city ? String(b.city).trim() : null;
   const qualification = b.highest_qualification ? String(b.highest_qualification).trim() : null;
   const gender = GENDERS.includes(b.gender) ? b.gender : null;
+  const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date_of_birth || '')) ? String(b.date_of_birth) : null;
+  const qualYear = /^\d{4}$/.test(String(b.qualification_year || '')) ? Number(b.qualification_year) : null;
 
   if (!fullName) errors.full_name = 'This field is required.';
   else if (fullName.length > 100) errors.full_name = 'Name must be 100 characters or fewer.';
   if (!phone) errors.phone = 'This field is required.';
-  else if (!isPhone(phone)) errors.phone = 'Please enter a valid phone number.';
+  else if (!/^03\d{9}$/.test(cleanPhone(phone))) errors.phone = 'Enter an 11-digit mobile number starting with 03.';
   if (!gender) errors.gender = 'Please select your gender.';
   if (!city) errors.city = 'This field is required.';
+  else if (!CITIES.some((c) => c.toLowerCase() === city.toLowerCase())) errors.city = 'Choose your city from the list.';
   if (!address) errors.address = 'This field is required.';
   if (!qualification) errors.highest_qualification = 'This field is required.';
   if (address && address.length > 255) errors.address = 'Address must be 255 characters or fewer.';
   if (city && city.length > 60) errors.city = 'City must be 60 characters or fewer.';
   if (qualification && qualification.length > 100) errors.highest_qualification = 'Must be 100 characters or fewer.';
+  // Age and qualification year: only used to check that experience answers are possible
+  const born = dob ? new Date(`${dob}T00:00:00`) : null;
+  const age = born && !Number.isNaN(born.getTime()) ? new Date().getFullYear() - born.getFullYear() : null;
+  if (!dob) errors.date_of_birth = 'Please enter your date of birth.';
+  else if (age === null || age < AGE_MIN || age > AGE_MAX) errors.date_of_birth = `Age must be between ${AGE_MIN} and ${AGE_MAX} years.`;
+  if (!qualYear) errors.qualification_year = 'Choose the year you completed your highest qualification.';
+  else if (age !== null && qualification) {
+    const [lo, hi] = qualificationYearRange(born.getFullYear(), qualification);
+    if (qualYear < lo || qualYear > hi) errors.qualification_year = `Choose a year between ${lo} and ${hi} for ${qualification}.`;
+  }
   if (Object.keys(errors).length) {
     return res.status(400).json({ message: 'Please correct the highlighted fields.', errors });
+  }
+
+  // Gender must match the CNIC (last digit odd = male, even = female)
+  const own = await pool.query('SELECT cnic FROM candidate_profile WHERE user_id = $1', [req.user.user_id]);
+  const cnicGender = genderFromCnic(own.rows[0]?.cnic);
+  if (cnicGender && gender !== cnicGender) {
+    return res.status(400).json({
+      message: 'Please correct the highlighted fields.',
+      errors: { gender: `Your CNIC shows ${cnicGender === 'MALE' ? 'Male' : 'Female'}. Please choose that.` },
+    });
   }
 
   const client = await pool.connect();
@@ -81,12 +109,14 @@ async function updateProfile(req, res) {
     await client.query('UPDATE users SET full_name = $1 WHERE user_id = $2', [fullName, req.user.user_id]);
     // Upsert: older accounts may not have a profile row yet
     await client.query(
-      `INSERT INTO candidate_profile (user_id, phone, address, city, gender, highest_qualification, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now())
+      `INSERT INTO candidate_profile (user_id, phone, address, city, gender, highest_qualification,
+                                      qualification_year, date_of_birth, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
        ON CONFLICT (user_id) DO UPDATE
           SET phone = EXCLUDED.phone, address = EXCLUDED.address, city = EXCLUDED.city,
-              gender = EXCLUDED.gender, highest_qualification = EXCLUDED.highest_qualification`,
-      [req.user.user_id, cleanPhone(phone), address, city, gender, qualification]
+              gender = EXCLUDED.gender, highest_qualification = EXCLUDED.highest_qualification,
+              qualification_year = EXCLUDED.qualification_year, date_of_birth = EXCLUDED.date_of_birth`,
+      [req.user.user_id, cleanPhone(phone), address, city, gender, qualification, qualYear, dob]
     );
     await client.query('COMMIT');
     return res.json({ message: 'Profile saved.', profile: await loadProfile(req.user.user_id) });
@@ -141,7 +171,7 @@ async function findActiveApplication(userId) {
   const { rows } = await pool.query(
     `SELECT a.application_id, a.vacancy_id, a.stage, v.title
        FROM application a JOIN vacancy v ON v.vacancy_id = a.vacancy_id
-      WHERE a.candidate_id = $1 AND a.is_active AND a.stage NOT IN ('HIRED', 'REJECTED')
+      WHERE a.candidate_id = $1 AND ${STILL_ACTIVE}
       ORDER BY a.submitted_at DESC LIMIT 1`,
     [userId]
   );
@@ -245,7 +275,7 @@ async function getOpenVacancy(req, res) {
       reason = 'This vacancy is no longer accepting applications.';
     } else if (active) {
       canApply = false;
-      reason = 'You already have an active application. You can apply for another vacancy once it is closed.';
+      reason = 'You already have an active application. You can apply for another vacancy after its closing date.';
     } else if (profile.completeness < 100) {
       canApply = false;
       reason = PROFILE_INCOMPLETE_MESSAGE;

@@ -10,6 +10,10 @@ const transporter = hasGmail
   ? nodemailer.createTransport({
       service: 'gmail',
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_APP_PASSWORD },
+      // fail within ~15 s, before the browser's 20 s request timeout, so the user sees a real message
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     })
   : null;
 

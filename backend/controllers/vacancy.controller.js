@@ -1,4 +1,5 @@
 
+const { closeEndedVacancies } = require('../utils/vacancyStatus');
 const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const { FIELD_TYPES, CHOICE_TYPES, CORE_KEYS, MIN_LEVELS, buildForm } = require('../utils/formTemplate');
@@ -167,6 +168,7 @@ async function listVacancies(req, res) {
   const limit = Math.min(toInt(req.query.limit) || 10, 50);
 
   try {
+    await closeEndedVacancies().catch(() => {}); // end date passed -> Closed before listing
     const { rows } = await pool.query(
       `SELECT ${VACANCY_COLUMNS}, COUNT(*) OVER()::int AS total_count
          FROM vacancy v JOIN department d ON d.department_id = v.department_id
@@ -191,6 +193,7 @@ async function listVacancies(req, res) {
 // GET /api/vacancies/stats  (HR dashboard numbers)
 async function vacancyStats(req, res) {
   try {
+    await closeEndedVacancies().catch(() => {}); // end date passed -> Closed before counting
     const { rows } = await pool.query(`
       SELECT
         (SELECT COUNT(*)::int FROM vacancy WHERE status = 'OPEN') AS open_vacancies,
@@ -270,9 +273,29 @@ async function updateVacancy(req, res) {
       await client.query('ROLLBACK');
       return res.status(404).json({ message: 'Vacancy not found.' });
     }
-    if (['CLOSED', 'FILLED'].includes(current.status)) {
+    if (current.status === 'FILLED') {
       await client.query('ROLLBACK');
-      return res.status(409).json({ message: 'A closed vacancy cannot be edited.' });
+      return res.status(409).json({ message: 'A filled vacancy cannot be edited.' });
+    }
+
+    // ---- Closed vacancy: only a new end date (today or later), which reopens it
+    if (current.status === 'CLOSED') {
+      const endDate = req.body?.end_date ? String(req.body.end_date) : '';
+      const today = (await client.query("SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD') AS d")).rows[0].d;
+      let endError = null;
+      if (!DATE_RE.test(endDate)) endError = 'Please enter a valid date.';
+      else if (endDate < today) endError = 'Choose today or a later date to reopen this vacancy.';
+      if (endError) {
+        await client.query('ROLLBACK');
+        return sendErrors(res, { end_date: endError });
+      }
+      await client.query(
+        `UPDATE vacancy SET end_date = $1, status = 'OPEN', closed_at = NULL WHERE vacancy_id = $2`,
+        [endDate, id]
+      );
+      await logAudit(client, req.user.user_id, 'vacancy', id, 'REOPEN', `new end date ${endDate}`);
+      await client.query('COMMIT');
+      return res.json({ message: `Vacancy reopened. Applications are open until ${endDate}.`, vacancy: await fullVacancy(pool, id) });
     }
 
     // ---- Locked vacancy: only the end date

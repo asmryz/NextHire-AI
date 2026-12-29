@@ -27,7 +27,7 @@ function validate(f) {
   else if (name.length < 3) e.full_name = 'Please enter your full name.';
 
   if (!f.cnic) e.cnic = 'This field is required.';
-  else if (!/^\d{5}-\d{7}-\d$/.test(f.cnic)) e.cnic = 'CNIC must have 13 digits (XXXXX-XXXXXXX-X).';
+  else if (!/^[1-7]\d{4}-\d{7}-\d$/.test(f.cnic)) e.cnic = 'CNIC must have 13 digits and start with 1 to 7 (XXXXX-XXXXXXX-X).';
 
   if (!f.email.trim()) e.email = 'This field is required.';
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = 'Please enter a valid email address.';
@@ -59,9 +59,9 @@ function PasswordHint({ password }) {
   return <p className="text-xs text-muted">Still needed: {missing.map((r) => r.short).join(', ')}.</p>;
 }
 
-// Types 4210112345671 as 42101-1234567-1 automatically
+// Types 4210112345671 as 42101-1234567-1 automatically. A CNIC starts with 1 to 7 (province code).
 function formatCnic(value) {
-  const d = value.replace(/\D/g, '').slice(0, 13);
+  const d = value.replace(/\D/g, '').replace(/^[089]+/, '').slice(0, 13);
   if (d.length <= 5) return d;
   if (d.length <= 12) return `${d.slice(0, 5)}-${d.slice(5)}`;
   return `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`;
@@ -84,11 +84,16 @@ export default function SignUp() {
     return () => clearTimeout(t);
   }, [cooldown]);
 
+  const [touched, setTouched] = useState({});
   const onChange = (e) => {
     const { name, value } = e.target;
     setForm({ ...form, [name]: CLEAN[name] ? CLEAN[name](value) : value });
     setErrors({ ...errors, [name]: '' });
   };
+  // Show a box's problem as soon as the user leaves it (and live after that)
+  const onBlur = (e) => setTouched((t) => ({ ...t, [e.target.name]: true }));
+  const live = validate(form);
+  const err = (name) => errors[name] || (touched[name] && form[name] ? live[name] : '') || '';
 
   const sendOtp = async () => {
     setLoading(true);
@@ -194,36 +199,36 @@ export default function SignUp() {
       <form onSubmit={onSubmitForm} noValidate className="flex flex-col gap-4">
         <Input
           label="Full name" name="full_name" autoComplete="name" maxLength={60}
-          value={form.full_name} onChange={onChange} error={errors.full_name} required
+          value={form.full_name} onChange={onChange} onBlur={onBlur} error={err('full_name')} required
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
             label="CNIC" name="cnic" inputMode="numeric" placeholder="XXXXX-XXXXXXX-X" maxLength={15}
-            value={form.cnic} onChange={onChange} error={errors.cnic} required
+            value={form.cnic} onChange={onChange} onBlur={onBlur} error={err('cnic')} required
           />
           <Input
             label="Mobile number" name="phone" type="tel" inputMode="numeric" autoComplete="tel" placeholder="03XXXXXXXXX" maxLength={11}
-            value={form.phone} onChange={onChange} error={errors.phone} required
+            value={form.phone} onChange={onChange} onBlur={onBlur} error={err('phone')} required
           />
         </div>
 
         <Input
           label="Email" name="email" type="email" autoComplete="email"
-          value={form.email} onChange={onChange} error={errors.email} required
+          value={form.email} onChange={onChange} onBlur={onBlur} error={err('email')} required
         />
 
         <div className="flex flex-col gap-1.5">
           <Input
             label="Password" name="password" type="password" autoComplete="new-password"
-            value={form.password} onChange={onChange} error={errors.password} required
+            value={form.password} onChange={onChange} onBlur={onBlur} error={err('password')} required
           />
-          {!errors.password && <PasswordHint password={form.password} />}
+          {!err('password') && <PasswordHint password={form.password} />}
         </div>
 
         <Input
           label="Confirm password" name="confirm_password" type="password" autoComplete="new-password"
-          value={form.confirm_password} onChange={onChange} error={errors.confirm_password} required
+          value={form.confirm_password} onChange={onChange} onBlur={onBlur} error={err('confirm_password')} required
         />
 
         <Button type="submit" loading={loading} fullWidth className="mt-1">Continue</Button>

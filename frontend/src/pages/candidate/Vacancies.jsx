@@ -119,7 +119,7 @@ export default function Vacancies() {
           <div role="note" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber bg-cream-soft px-5 py-4 text-sm">
             <Icon name="info" className="h-5 w-5 text-rust" />
             <span className="min-w-[200px] flex-1">
-              You already have an active application for <span className="font-medium">{active.title}</span>. You can apply again once it is closed.
+              You already have an active application for <span className="font-medium">{active.title}</span>. You can apply for another position after its closing date.
             </span>
             <Link to="/candidate/applications" className="inline-flex h-9 items-center rounded-[10px] border border-brown bg-white px-3.5 text-sm font-medium text-brown transition-colors hover:bg-brown hover:text-cream">View application</Link>
           </div>

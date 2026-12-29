@@ -2,7 +2,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button } from '../ui';
 import Icon from './Icon';
-import { closingLabel, initials } from './helpers';
+import { closingLabel } from './helpers';
 
 export default function VacancyCard({ vacancy: v, disabled = false, index = 0 }) {
   const navigate = useNavigate();
@@ -14,12 +14,9 @@ export default function VacancyCard({ vacancy: v, disabled = false, index = 0 })
       style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
     >
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-sm font-semibold text-rust transition-colors group-hover:bg-amber group-hover:text-brown">
-          {initials(v.department)}
-        </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs text-muted">{v.department}</p>
-          <h3 className="mt-0.5 text-[17px] font-semibold leading-snug">
+          <p><span className="inline-flex max-w-full truncate rounded-full bg-amber px-2.5 py-0.5 text-xs font-bold text-brown">{v.department}</span></p>
+          <h3 className="mt-1.5 text-[17px] font-semibold leading-snug">
             <Link to={`/candidate/vacancies/${v.vacancy_id}`} className="after:absolute after:inset-0 focus:outline-none">
               {v.title}
             </Link>

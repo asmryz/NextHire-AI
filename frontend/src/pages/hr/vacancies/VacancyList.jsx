@@ -148,7 +148,7 @@ export default function VacancyList() {
           {/* Phones: one card per vacancy */}
           <ul className="divide-y divide-line md:hidden">
             {vacancies.map((v) => {
-              const canEdit = v.status === 'DRAFT' || v.status === 'OPEN';
+              const canEdit = v.status !== 'FILLED'; // a closed vacancy can still get a new end date (reopen)
               return (
                 <li key={v.vacancy_id} className="flex flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -187,7 +187,7 @@ export default function VacancyList() {
               </thead>
               <tbody>
                 {vacancies.map((v) => {
-                  const canEdit = v.status === 'DRAFT' || v.status === 'OPEN';
+                  const canEdit = v.status !== 'FILLED'; // a closed vacancy can still get a new end date (reopen)
                   const canDelete = v.applicants === 0;
                   return (
                     <tr key={v.vacancy_id} className="border-t border-line transition-colors hover:bg-paper">

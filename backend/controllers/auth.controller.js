@@ -62,23 +62,30 @@ async function sendRegisterOtp(req, res) {
     const otp = generateOtp();
     const otpHash = await bcrypt.hash(otp, BCRYPT_ROUNDS);
 
-    await pool.query(
+    const saved = await pool.query(
       `INSERT INTO email_otp (email, purpose, otp_hash, expires_at)
-       VALUES ($1, 'REGISTER', $2, now() + make_interval(mins => $3))`,
+       VALUES ($1, 'REGISTER', $2, now() + make_interval(mins => $3)) RETURNING otp_id`,
       [email, otpHash, OTP_MINUTES]
     );
 
-    await sendMail({
-      to: email,
-      subject: `Your NexHire AI verification code: ${otp}`,
-      text: `Your NexHire AI verification code is ${otp}. It expires in ${OTP_MINUTES} minutes.`,
-      html: layout(
-        'Verify your email',
-        `<p>Use this code to finish creating your account:</p>
-         <p style="font-size:32px;font-weight:bold;letter-spacing:8px;background:#F9E6A8;padding:12px 16px;border-radius:8px;display:inline-block">${otp}</p>
-         <p>This code expires in ${OTP_MINUTES} minutes. If you did not sign up, ignore this email.</p>`
-      ),
-    });
+    try {
+      await sendMail({
+        to: email,
+        subject: `Your NexHire AI verification code: ${otp}`,
+        text: `Your NexHire AI verification code is ${otp}. It expires in ${OTP_MINUTES} minutes.`,
+        html: layout(
+          'Verify your email',
+          `<p>Use this code to finish creating your account:</p>
+           <p style="font-size:32px;font-weight:bold;letter-spacing:8px;background:#F9E6A8;padding:12px 16px;border-radius:8px;display:inline-block">${otp}</p>
+           <p>This code expires in ${OTP_MINUTES} minutes. If you did not sign up, ignore this email.</p>`
+        ),
+      });
+    } catch (mailErr) {
+      // The email never left: remove the code so the 60-second wait does not block the next try
+      await pool.query('DELETE FROM email_otp WHERE otp_id = $1', [saved.rows[0].otp_id]).catch(() => {});
+      console.error('sendRegisterOtp: email could not be sent:', mailErr.code || '', mailErr.message);
+      return res.status(502).json({ message: 'We could not send the verification email right now. Please try again in a moment.' });
+    }
 
     return res.json({ message: `We sent a 6-digit code to ${email}.`, expires_in_minutes: OTP_MINUTES });
   } catch (err) {
@@ -149,8 +156,8 @@ async function verifyRegisterOtp(req, res) {
       [fullName, email, passwordHash]
     );
     await client.query(
-      `INSERT INTO candidate_profile (user_id, cnic, phone) VALUES ($1, $2, $3)`,
-      [userRes.rows[0].user_id, cnic, phone]
+      `INSERT INTO candidate_profile (user_id, cnic, phone, gender) VALUES ($1, $2, $3, $4)`,
+      [userRes.rows[0].user_id, cnic, phone, v.genderFromCnic(cnic)]
     );
     await client.query('UPDATE email_otp SET verified_at = now() WHERE otp_id = $1', [record.otp_id]);
     await client.query('COMMIT');

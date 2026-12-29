@@ -6,7 +6,7 @@ import StageTracker from '../../components/StageTracker';
 import Icon from '../../components/candidate/Icon';
 import BackButton from '../../components/candidate/BackButton';
 import ProgressRing from '../../components/candidate/ProgressRing';
-import { closingLabel, fmtDate, initials } from '../../components/candidate/helpers';
+import { closingLabel, fmtDate } from '../../components/candidate/helpers';
 import { Alert, Badge, Button, Spinner } from '../../components/ui';
 
 const TYPE = {
@@ -82,11 +82,8 @@ export default function VacancyDetail() {
         <div className="relative mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10 sm:px-8 lg:py-12">
           <BackButton to="/candidate/vacancies">All positions</BackButton>
           <div className="flex animate-fade-up items-start gap-4">
-            <span aria-hidden="true" className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white text-lg font-semibold text-rust sm:flex">
-              {initials(v.department)}
-            </span>
             <div className="min-w-0">
-              <p className="text-sm text-muted">{v.department}</p>
+              <p><span className="inline-flex rounded-full bg-amber px-3 py-1 text-sm font-bold text-brown">{v.department}</span></p>
               <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight sm:text-[38px]">{v.title}</h1>
               <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
                 {v.location && (

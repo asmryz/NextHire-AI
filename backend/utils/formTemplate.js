@@ -38,21 +38,22 @@ const STANDARD_FIELDS = [
   { section: 'PERSONAL', field_key: 'phone', label: 'Phone number', field_type: 'PHONE', is_required: true, help_text: 'e.g. 03001234567' },
   { section: 'PERSONAL', field_key: 'cnic', label: 'CNIC', field_type: 'TEXT', is_required: true, help_text: 'Format: XXXXX-XXXXXXX-X' },
   { section: 'PERSONAL', field_key: 'gender', label: 'Gender', field_type: 'RADIO', is_required: true,
-    options: ['Male', 'Female', 'Other'] },
-  { section: 'PERSONAL', field_key: 'city', label: 'Current city', field_type: 'TEXT', is_required: true },
+    options: ['Male', 'Female'] }, // locked: comes from the CNIC via the profile
+  { section: 'PERSONAL', field_key: 'city', label: 'Current city', field_type: 'TEXT', is_required: true }, // shown as a searchable list
 
   // ---- Education
   { section: 'EDUCATION', field_key: 'highest_qualification', label: 'Highest qualification', field_type: 'SELECT', is_required: true,
     options: ['Matric / O-Level', 'Intermediate / A-Level', 'Diploma', "Bachelor's", "Master's", 'MPhil / PhD'] },
   { section: 'EDUCATION', field_key: 'degree_field', label: 'Degree / field of study', field_type: 'TEXT', is_required: true,
     help_text: 'e.g. BS Computer Science' },
-  { section: 'EDUCATION', field_key: 'institution', label: 'University / institute', field_type: 'TEXT', is_required: true },
-  { section: 'EDUCATION', field_key: 'graduation_year', label: 'Year of graduation', field_type: 'NUMBER', is_required: true,
-    help_text: 'Choose the year you graduated, or the expected year if you are still studying.' },
+  { section: 'EDUCATION', field_key: 'institution', label: 'University / institute', field_type: 'TEXT', is_required: true,
+    help_text: 'Search and choose from the list.' },
+  { section: 'EDUCATION', field_key: 'graduation_year', label: 'Year you completed your highest qualification', field_type: 'NUMBER', is_required: true,
+    help_text: 'e.g. the year you passed Intermediate, if that is your highest qualification.' },
 
   // ---- Experience
   { section: 'EXPERIENCE', field_key: 'total_experience', label: 'Total work experience (years)', field_type: 'NUMBER', is_required: true,
-    help_text: '0 to 50 years, e.g. 2 or 2.5. Write 0 if you are a fresh graduate.' },
+    help_text: 'Numbers only, 0 to 45, e.g. 2 or 2.5. Write 0 if you are a fresh graduate.' },
   { section: 'EXPERIENCE', field_key: 'current_title', label: 'Current or last job title', field_type: 'TEXT', is_required: false },
   { section: 'EXPERIENCE', field_key: 'current_employer', label: 'Current or last employer', field_type: 'TEXT', is_required: false },
   { section: 'EXPERIENCE', field_key: 'availability', label: 'When can you join?', field_type: 'SELECT', is_required: false,
@@ -84,19 +85,22 @@ function requirementFields(r) {
       return [
         { ...main, label: `Your level in ${r.name}`, field_type: 'RADIO', options: LEVELS, help_text: required },
         { ...extra, label: `Years of experience with ${r.name}`, field_type: 'NUMBER',
-          help_text: 'Cannot be more than your total work experience.' },
-        { ...extra, label: `Describe a project or task where you used ${r.name}`, field_type: 'TEXTAREA' },
+          help_text: 'Numbers only, 0 to 45. Include school, freelance and personal projects.' },
+        { ...extra, label: `Describe a project or task where you used ${r.name}`, field_type: 'TEXTAREA',
+          help_text: 'In words, no numbers.' },
       ];
     case 'EXPERIENCE':
       return [
         { ...main, label: `Years of experience in ${r.name}`, field_type: 'NUMBER',
           help_text: `${r.min_value ? `Minimum required: ${r.min_value}. ` : ''}Cannot be more than your total work experience.` },
-        { ...extra, label: `Describe your ${r.name} experience (roles, responsibilities)`, field_type: 'TEXTAREA' },
+        { ...extra, label: `Describe your ${r.name} experience (roles, responsibilities)`, field_type: 'TEXTAREA',
+          help_text: 'In words, no numbers.' },
       ];
     case 'QUALIFICATION':
       return [
         { ...main, label: `Do you have ${r.name} or a higher qualification?`, field_type: 'RADIO', options: ['Yes', 'No', 'Currently studying'], help_text: required },
-        { ...extra, label: 'Degree name, institute and year', field_type: 'TEXT', help_text: 'e.g. BS Computer Science, FAST, 2024' },
+        { ...extra, label: 'Degree name, institute and year', field_type: 'TEXT',
+          help_text: 'If you are still studying, choose the year you expect to finish.' },
       ];
     case 'CERTIFICATION':
       return [

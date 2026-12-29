@@ -40,8 +40,8 @@ async function testConnection() {
     const result = await pool.query('SELECT NOW() AS time, current_database() AS db');
     console.log(`Neon connected: ${result.rows[0].db} at ${result.rows[0].time}`);
   } catch (err) {
-    console.error('Neon connection failed:', err.code, err.message || err.errors);
-    process.exit(1);
+    // keep the server up: the pool retries on the next request
+    console.error('Neon connection failed (will retry on the next request):', err.code, err.message || err.errors);
   }
 }
 

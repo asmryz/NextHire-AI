@@ -1,4 +1,6 @@
 // Candidates never see AI scores or internal decisions
+const { genderFromCnic } = require('../utils/validators');
+const { STILL_ACTIVE } = require('../utils/vacancyStatus');
 const { pool } = require('../config/db');
 const { logAudit } = require('../utils/audit');
 const { sendApplicationConfirmation } = require('../utils/applicationEmails');
@@ -89,7 +91,7 @@ async function applyToVacancy(req, res) {
   const vacancyId = toInt(req.params.id);
   if (!vacancyId) return res.status(404).json({ message: 'Vacancy not found.' });
   const candidateId = req.user.user_id;
-  const answers = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+  const answers = req.body?.answers && typeof req.body.answers === 'object' ? { ...req.body.answers } : {};
   const portfolio = req.body?.portfolio_link ? String(req.body.portfolio_link).trim() : '';
 
   if (portfolio && (!URL_RE.test(portfolio) || portfolio.length > 255)) {
@@ -136,23 +138,45 @@ async function applyToVacancy(req, res) {
     }
 
     const active = await client.query(
-      `SELECT 1 FROM application
-        WHERE candidate_id = $1 AND is_active AND stage NOT IN ('HIRED', 'REJECTED') LIMIT 1`,
+      `SELECT 1 FROM application a JOIN vacancy v ON v.vacancy_id = a.vacancy_id
+        WHERE a.candidate_id = $1 AND ${STILL_ACTIVE} LIMIT 1`,
       [candidateId]
     );
     if (active.rows.length) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ message: 'You already have an active application. You can apply for another vacancy once it is closed.' });
+      return res.status(409).json({ message: 'You already have an active application. You can apply for another vacancy after its closing date.' });
     }
 
     const fieldsRes = await client.query(
-      `SELECT field_id, field_key, label, field_type, is_required, options
+      `SELECT field_id, field_key, requirement_id, label, help_text, field_type, is_required, options
          FROM form_field WHERE vacancy_id = $1 ORDER BY display_order, field_id`,
       [vacancyId]
     );
     if (!fieldsRes.rows.length) {
       await client.query('ROLLBACK');
       return res.status(409).json({ message: 'This vacancy has no application form yet.' });
+    }
+
+    // Personal details and qualification always come from the profile (locked in the form)
+    const prof = await client.query(
+      `SELECT u.full_name, u.email, p.phone, p.cnic, p.gender, p.city, p.highest_qualification,
+              p.qualification_year, EXTRACT(YEAR FROM p.date_of_birth)::int AS birth_year
+         FROM users u LEFT JOIN candidate_profile p ON p.user_id = u.user_id WHERE u.user_id = $1`,
+      [candidateId]
+    );
+    const p = prof.rows[0] || {};
+    const fromProfile = {
+      full_name: p.full_name,
+      email: p.email,
+      phone: p.phone,
+      cnic: p.cnic && p.cnic.length === 13 ? `${p.cnic.slice(0, 5)}-${p.cnic.slice(5, 12)}-${p.cnic.slice(12)}` : p.cnic,
+      gender: { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' }[genderFromCnic(p.cnic) || p.gender],
+      city: p.city,
+      highest_qualification: p.highest_qualification,
+      graduation_year: p.qualification_year,
+    };
+    for (const f of fieldsRes.rows) {
+      if (f.field_key && fromProfile[f.field_key]) answers[f.field_id] = String(fromProfile[f.field_key]);
     }
 
     const errors = {};
@@ -163,7 +187,7 @@ async function applyToVacancy(req, res) {
       else if (value !== null) clean.push({ field_id: f.field_id, value });
     }
     // Logical limits: years, experience, names, phone, skills (utils/answerRules.js)
-    for (const [fieldId, msg] of Object.entries(ruleErrors(fieldsRes.rows, answers))) {
+    for (const [fieldId, msg] of Object.entries(ruleErrors(fieldsRes.rows, answers, { birthYear: p.birth_year }))) {
       if (!errors[fieldId]) errors[fieldId] = msg;
     }
     if (Object.keys(errors).length) {

@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { testConnection } = require('./config/db');
+const { closeEndedVacancies } = require('./utils/vacancyStatus');
 
 const app = express();
 
@@ -32,6 +33,10 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
+// Listen at once so the first login does not hit a closed port while Neon wakes up (5-10 s);
+// requests made meanwhile just wait for the connection.
+app.listen(PORT, () => console.log(`NexHire AI Backend running on port ${PORT}`));
 testConnection().then(() => {
-  app.listen(PORT, () => console.log(`NexHire AI Backend running on port ${PORT}`));
+  closeEndedVacancies().catch(() => {});
+  setInterval(() => closeEndedVacancies().catch(() => {}), 60 * 60 * 1000); // hourly
 });
