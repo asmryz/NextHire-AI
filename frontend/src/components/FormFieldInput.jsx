@@ -5,7 +5,7 @@
 //   locked: taken from the candidate's profile, shown but not editable here
 import { Input, RadioGroup, SearchSelect, Select, Textarea } from './ui';
 import { kindOf, yearOptions } from '../utils/answerRules';
-import { CITIES, UNIVERSITIES } from '../utils/pakistan';
+import { CITIES, UNIVERSITIES, DEGREES } from '../utils/pakistan';
 
 const LOCKED_HINT = 'From your profile. To change it, edit My profile.';
 
@@ -65,8 +65,8 @@ function DegreeDetailInput({ label, value, onChange, error, hint, mainAnswer, co
     <fieldset className="flex flex-col gap-2" disabled={disabled}>
       <legend className="mb-1.5 text-[length:var(--label-size,13px)] font-medium text-brown">{label}</legend>
       <div className="grid gap-3 md:grid-cols-3">
-        <Input label="Degree name" placeholder="e.g. BS Computer Science" value={degree}
-          onChange={(e) => save(e.target.value.slice(0, 80), institute, year)} />
+        <SearchSelect label="Degree name" options={DEGREES} placeholder="Search degree" value={degree}
+          onChange={(d) => save(d, institute, year)} />
         <SearchSelect label="Institute" options={UNIVERSITIES} placeholder="Search institute" value={institute}
           onChange={(i) => save(degree, i, year)} />
         <Select label={mainAnswer === 'Currently studying' ? 'Expected year' : 'Year completed'} placeholder="Select a year" value={year}
@@ -139,10 +139,10 @@ export default function FormFieldInput({ field: f, value = '', onChange, error, 
         onChange={(e) => onChange?.(e.target.value)}
         placeholder="Select a year"
         hint={hint}
-        options={yearOptions().map((y) => ({ value: y, label: Number(y) > now ? `${y} (expected)` : y }))}
+        options={(locked && value ? [String(value)] : yearOptions()).map((y) => ({ value: y, label: Number(y) > now ? `${y} (expected)` : y }))}
         error={error}
         required={f.is_required}
-        disabled={disabled || readOnly}
+        disabled={disabled || lockedNow}
       />
     );
   }

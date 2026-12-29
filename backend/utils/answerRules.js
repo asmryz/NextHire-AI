@@ -7,7 +7,7 @@
 //   cleanInput(field, value)   -> blocks impossible typing (letters in a year, 3-digit experience ...)
 //   ruleErrors(fields, answers) -> { [field_id]: 'message' } for answers that are not logical
 
-const { CITIES, UNIVERSITIES } = require('./pakistan');
+const { CITIES, UNIVERSITIES, DEGREES } = require('./pakistan');
 
 const YEARS_BACK = 45;            // year a qualification was completed: up to 45 years ago (matches max experience) ...
 const AHEAD = 5;                  // ... expected year while still studying: up to 5 years ahead
@@ -145,9 +145,18 @@ function cleanInput(field, value) {
 }
 
 const hasLetters = (v, n = 2) => (v.match(/[A-Za-z]/g) || []).length >= n;
-// Keyboard mashing: a long word with no vowel ("fcvgbh") or letters mixed with many digits ("v765676vbh", "g56789")
-const gibberish = (v) => str(v).split(/[\s,|/&().-]+/).some((w) =>
-  (w.length >= 5 && /^[A-Za-z]+$/.test(w) && !/[aeiouy]/i.test(w)) || /[A-Za-z]\d{3,}|\d{3,}[A-Za-z]/.test(w));
+// Keyboard mashing, word by word. Short capital-letter words (HTML, HTTPS, BSCS) are acronyms and allowed.
+//   no vowel in a long word ("fcvgbh"), 6+ consonants in a row ("csyhujhbjnk"),
+//   or letters mixed with many digits ("v765676vbh", "g56789")
+const mashedWord = (w) => {
+  if (/^[A-Z]{2,6}\d{0,2}$/.test(w)) return false;
+  if (/[A-Za-z]\d{3,}|\d{3,}[A-Za-z]/.test(w)) return true;
+  const letters = w.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 5) return false;
+  const vowels = (letters.match(/[aeiouy]/gi) || []).length;
+  return vowels === 0 || /[b-df-hj-np-tv-xz]{6,}/i.test(letters);
+};
+const gibberish = (v) => str(v).split(/[\s,|/&().:;!?'"-]+/).some(mashedWord);
 const repeated = (v) => /(.)\1{5,}/.test(v.replace(/\s/g, '')); // "aaaaaaa", "1111111"
 
 // One answer on its own. Returns a message or null.
@@ -207,7 +216,7 @@ function checkOne(f, raw) {
         return null; // older free-text answer
       }
       const [degree, institute, year] = parts.map((x) => x.trim());
-      if (!degree || !hasLetters(degree, 2) || gibberish(degree)) return 'Write the degree name, e.g. BS Computer Science.';
+      if (!inList(DEGREES, degree)) return 'Choose the degree name from the list.';
       if (!inList(UNIVERSITIES, institute)) return 'Choose the institute from the list.';
       if (!/^\d{4}$/.test(year)) return 'Choose the year.';
       return null;
@@ -244,7 +253,7 @@ function checkOne(f, raw) {
     }
     case 'long':
       if (v.length > MAX_LONG) return `Answer must be ${MAX_LONG} characters or fewer.`;
-      if (!hasLetters(v, 3) || repeated(v)) return 'Please describe it in words.';
+      if (!hasLetters(v, 3) || repeated(v) || gibberish(v)) return 'Please write real words, not random letters or numbers.';
       return null;
     case 'description':
       if (/\d/.test(v)) return 'Use words only, no numbers.';

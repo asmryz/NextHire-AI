@@ -499,4 +499,22 @@ const UNIVERSITIES = [
 
 const OTHER_INSTITUTES = ["Foreign university (outside Pakistan)", "Other college / institute (not in list)"];
 
-module.exports = { CITIES, UNIVERSITIES, OTHER_INSTITUTES };
+// Degrees offered in Pakistan, for the "Degree name" dropdown
+const DEGREES = [
+  'DAE (Diploma of Associate Engineer)', 'Diploma in Information Technology', 'Diploma in Graphic Design', 'Diploma in Accounting',
+  'Associate Degree in Arts (ADA)', 'Associate Degree in Science (ADS)', 'Associate Degree in Commerce (ADC)', 'Associate Degree in Computer Science',
+  'BA', 'BSc', 'BCom', 'BS Computer Science', 'BS Software Engineering', 'BS Information Technology', 'BS Artificial Intelligence',
+  'BS Data Science', 'BS Cyber Security', 'BS Computer Engineering', 'BE / BSc Electrical Engineering', 'BE / BSc Mechanical Engineering',
+  'BE / BSc Civil Engineering', 'BE / BSc Chemical Engineering', 'BE Electronics Engineering', 'BE Telecommunication Engineering',
+  'BE Industrial Engineering', 'BBA', 'BS Accounting and Finance', 'BS Commerce', 'BS Economics', 'BS Mathematics', 'BS Physics',
+  'BS Chemistry', 'BS Biology', 'BS Biotechnology', 'BS Microbiology', 'BS Psychology', 'BS Sociology', 'BS Mass Communication / Media Studies',
+  'BS English', 'BS International Relations', 'BS Political Science', 'BS Education', 'BS Social Sciences', 'BS Fashion Design',
+  'BS Textile Design', 'BDes (Bachelor of Design)', 'BFA (Fine Arts)', 'BArch (Architecture)', 'LLB', 'MBBS', 'BDS', 'Pharm-D',
+  'DPT (Doctor of Physical Therapy)', 'BS Nursing', 'BS Medical Lab Technology', 'BS Nutrition', 'DVM (Veterinary)', 'BS Agriculture',
+  'BS Environmental Science', 'BS Statistics', 'BS Islamic Studies', 'BEd', 'MA', 'MSc', 'MCom', 'MBA', 'EMBA', 'MS Computer Science',
+  'MS Software Engineering', 'MS Information Technology', 'MS Data Science', 'MS Artificial Intelligence', 'MS / ME Engineering',
+  'MS Management Sciences', 'MS Accounting and Finance', 'MS Economics', 'MS Psychology', 'MPhil', 'MEd', 'LLM', 'MPH (Public Health)',
+  'PhD', 'CA (Chartered Accountancy)', 'ACCA', 'CMA', 'Other degree (not in list)',
+];
+
+module.exports = { DEGREES, CITIES, UNIVERSITIES, OTHER_INSTITUTES };

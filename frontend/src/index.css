@@ -33,6 +33,11 @@
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   --animate-float: float 6s ease-in-out infinite;
   --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-flash: flash 1.6s ease-out;
+  @keyframes flash {
+    0%, 40% { box-shadow: 0 0 0 4px rgb(166 27 27 / 0.35); background: rgb(246 218 218 / 0.6); }
+    100% { box-shadow: 0 0 0 4px rgb(166 27 27 / 0); background: transparent; }
+  }
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }

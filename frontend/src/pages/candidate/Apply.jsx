@@ -55,7 +55,8 @@ export default function Apply() {
   const [locked, setLocked] = useState({});    // field_id -> true when the value comes from the profile
   const [birthYear, setBirthYear] = useState(null); // from the profile, only to check what experience is possible
   const [message, setMessage] = useState('');
-  const [badFields, setBadFields] = useState([]); // [{ id, label }] listed in the alert after Submit
+  const [badFields, setBadFields] = useState([]); // [{ id, label }] listed in the popup after Submit
+  const [flashId, setFlashId] = useState(null);       // field briefly highlighted after a jump
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
@@ -112,7 +113,20 @@ export default function Apply() {
   // Server errors first; otherwise a field shows its problem as soon as it is changed (or after Submit)
   const errorFor = (id) => errors[id] || ((submitted || touched[id]) ? live[id] : '') || '';
 
-  const goTo = (id) => document.getElementById(`field-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // Scroll to a field, highlight it for a moment and put the cursor in it
+  const goTo = (id) => {
+    const el = document.getElementById(`field-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFlashId(null);
+    requestAnimationFrame(() => setFlashId(id));
+    setTimeout(() => el.querySelector('input:not([disabled]), textarea, select:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true }), 450);
+  };
+
+  // Items still wrong; the list shrinks while the candidate fixes them
+  const stillBad = badFields
+    .map((b) => ({ ...b, error: b.id === 'portfolio' ? live.portfolio_link : errorFor(b.id) }))
+    .filter((b) => b.error);
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -121,8 +135,8 @@ export default function Apply() {
     if (live.portfolio_link) bad.push({ id: 'portfolio', label: 'Portfolio / context link' });
     setBadFields(bad);
     if (bad.length) {
-      setMessage(`Please correct ${bad.length === 1 ? 'this answer' : `these ${bad.length} answers`} before submitting:`);
-      goTo(bad[0].id);
+      setMessage('Your application was not sent yet. Click an item to go straight to it.');
+      requestAnimationFrame(() => document.getElementById('form-errors')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       return;
     }
     setSubmitting(true);
@@ -136,6 +150,7 @@ export default function Apply() {
       setErrors({ ...(apiErrors.answers || {}), ...(apiErrors.portfolio_link ? { portfolio_link: apiErrors.portfolio_link } : {}) });
       setBadFields(data.vacancy.form_fields.filter((f) => apiErrors.answers?.[f.field_id]).map((f) => ({ id: f.field_id, label: f.label })));
       setMessage(getErrorMessage(err)); // keeps the form data on screen (SRS exception flow)
+      requestAnimationFrame(() => document.getElementById('form-errors')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
     } finally {
       setSubmitting(false);
     }
@@ -179,7 +194,7 @@ export default function Apply() {
   const completedYearId = v.form_fields.find((f) => f.field_key === 'graduation_year')?.field_id;
   // the Yes / No / Currently studying answer that a degree box belongs to
   const mainAnswerFor = (f) => {
-    if (kindOf(f) !== 'degreeDetail') return '';
+    if (kindOf(f) !== 'degreeDetail' || !f.requirement_id) return '';
     const main = v.form_fields.find((m) => m.requirement_id === f.requirement_id && m.field_type === 'RADIO');
     return main ? answers[main.field_id] || '' : 'Yes';
   };
@@ -212,22 +227,38 @@ export default function Apply() {
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             {/* ---------------- The form ---------------- */}
             <form id="apply-form" onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-5">
-              {message && (
-                <Alert type="error">
-                  {message}
-                  {badFields.length > 0 && (
-                    <ul className="mt-2 list-disc pl-5">
-                      {/* only the ones still wrong: the list shrinks while the candidate fixes them */}
-                      {badFields.filter((b) => (b.id === 'portfolio' ? live.portfolio_link : errorFor(b.id))).map((b) => (
+              {/* What is still wrong, at the top of the form; shrinks while the candidate fixes it */}
+              {message && (submitted ? (stillBad.length > 0 || badFields.length === 0) : true) && (
+                <div id="form-errors" role="alert" className="scroll-mt-28 animate-fade-up overflow-hidden rounded-2xl border border-danger/25 bg-white">
+                  <div className="flex items-start gap-3 border-l-4 border-danger bg-danger-soft/60 px-4 py-3.5">
+                    <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0 text-danger" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16h.01" />
+                    </svg>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-danger">
+                        {stillBad.length ? `${stillBad.length} ${stillBad.length === 1 ? 'answer needs' : 'answers need'} fixing` : 'Could not submit'}
+                      </p>
+                      <p className="text-sm text-muted">{message}</p>
+                    </div>
+                  </div>
+                  {stillBad.length > 0 && (
+                    <ul className="divide-y divide-line">
+                      {stillBad.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => goTo(b.id)} className="text-left underline underline-offset-2">
-                            {b.label}: {b.id === 'portfolio' ? live.portfolio_link : errorFor(b.id)}
+                          <button type="button" onClick={() => goTo(b.id)}
+                            className="group flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-cream-soft">
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
+                            <span className="min-w-0 flex-1">
+                              <span className="font-medium text-brown">{b.label}</span>
+                              <span className="text-danger"> · {b.error}</span>
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold text-rust opacity-70 group-hover:opacity-100">Go to field →</span>
                           </button>
                         </li>
                       ))}
                     </ul>
                   )}
-                </Alert>
+                </div>
               )}
               {groups.map((g, gi) => (
                 <section key={`${g.section}-${gi}`} id={`sec-${gi}`} className="scroll-mt-24 rounded-2xl border border-line bg-white p-5 sm:p-6">
@@ -237,7 +268,7 @@ export default function Apply() {
                   </h2>
                   <div className="mt-5 grid gap-x-5 gap-y-4 md:grid-cols-2">
                     {g.fields.map((f) => (
-                      <div key={f.field_id} id={`field-${f.field_id}`} className={`scroll-mt-28 ${WIDE.includes(f.field_type) || kindOf(f) === 'degreeDetail' ? 'md:col-span-2' : ''}`}>
+                      <div key={f.field_id} id={`field-${f.field_id}`} className={`-m-2 scroll-mt-28 rounded-xl p-2 ${flashId === f.field_id ? 'animate-flash' : ''} ${WIDE.includes(f.field_type) || kindOf(f) === 'degreeDetail' ? 'md:col-span-2' : ''}`}>
                         <FormFieldInput
                           field={f}
                           value={answers[f.field_id] || ''}
@@ -253,7 +284,7 @@ export default function Apply() {
                 </section>
               ))}
 
-              <section id="field-portfolio" className="scroll-mt-28 rounded-2xl border border-line bg-white p-5 sm:p-6">
+              <section id="field-portfolio" className={`scroll-mt-28 ${flashId === 'portfolio' ? 'animate-flash' : ''}`}><div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
                 <Input
                   label="Portfolio / context link (optional)"
                   type="url"
@@ -263,7 +294,7 @@ export default function Apply() {
                   onChange={(e) => { setPortfolio(e.target.value); setTouched((t) => ({ ...t, portfolio: true })); setErrors((x) => ({ ...x, portfolio_link: '' })); }}
                   error={errors.portfolio_link || ((submitted || touched.portfolio) ? live.portfolio_link : '')}
                 />
-              </section>
+              </div></section>
 
               {/* Submit for phones/tablets (on laptops the side panel has it) */}
               <div className="flex flex-col gap-2 lg:hidden">
