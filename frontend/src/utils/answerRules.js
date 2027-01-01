@@ -7,7 +7,8 @@
 //   cleanInput(field, value)   -> blocks impossible typing (letters in a year, 3-digit experience ...)
 //   ruleErrors(fields, answers) -> { [field_id]: 'message' } for answers that are not logical
 
-import { CITIES, UNIVERSITIES, DEGREES } from './pakistan';
+import { CITIES, UNIVERSITIES, DEGREES, SCHOOLS_AND_COLLEGES, TECHNICAL_INSTITUTES, institutesFor } from './pakistan';
+const ALL_INSTITUTES = [...UNIVERSITIES, ...SCHOOLS_AND_COLLEGES, ...TECHNICAL_INSTITUTES];
 
 const YEARS_BACK = 45;            // year a qualification was completed: up to 45 years ago (matches max experience) ...
 const AHEAD = 5;                  // ... expected year while still studying: up to 5 years ahead
@@ -175,7 +176,7 @@ function checkOne(f, raw) {
       if (!inList(CITIES, v)) return 'Choose your city from the list (change it in My profile).';
       return null;
     case 'institute':
-      if (!inList(UNIVERSITIES, v)) return 'Choose your university or institute from the list.';
+      if (!inList(ALL_INSTITUTES, v)) return 'Choose your school, college or university from the list.';
       return null;
     case 'jobTitle':
       if (!/^[A-Za-z][A-Za-z .&()/'-]*$/.test(v)) return 'Use letters only, e.g. Web Developer.';
@@ -334,6 +335,16 @@ export function ruleErrors(fields, answers, ctx = {}) {
   });
 
   // Cross checks
+  // The institute must fit the highest qualification: Intermediate -> a school or college, Bachelor's -> a university
+  const qualOf = fields.find((f) => f.field_key === 'highest_qualification');
+  const instField = fields.find((f) => kindOf(f) === 'institute');
+  const qual = qualOf ? valueOf(qualOf) : '';
+  if (qual && instField && valueOf(instField) && !errors[instField.field_id] && !inList(institutesFor(qual), valueOf(instField))) {
+    errors[instField.field_id] = qual === 'Matric / O-Level' || qual === 'Intermediate / A-Level'
+      ? `For ${qual.split(' /')[0]}, choose your school or college, not a university.`
+      : `For a ${qual} qualification, choose your university or institute.`;
+  }
+
   const total = fields.find((f) => f.field_key === 'total_experience');
   const grad = fields.find((f) => f.field_key === 'graduation_year');
   const totalYears = total && !errors[total.field_id] && valueOf(total) !== '' ? parseFloat(valueOf(total)) : null; // "45+" -> 45

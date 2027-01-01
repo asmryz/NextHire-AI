@@ -5,7 +5,7 @@
 //   locked: taken from the candidate's profile, shown but not editable here
 import { Input, RadioGroup, SearchSelect, Select, Textarea } from './ui';
 import { kindOf, yearOptions } from '../utils/answerRules';
-import { CITIES, UNIVERSITIES, DEGREES } from '../utils/pakistan';
+import { CITIES, UNIVERSITIES, DEGREES, institutesFor } from '../utils/pakistan';
 
 const LOCKED_HINT = 'From your profile. To change it, edit My profile.';
 
@@ -79,7 +79,16 @@ function DegreeDetailInput({ label, value, onChange, error, hint, mainAnswer, co
   );
 }
 
-export default function FormFieldInput({ field: f, value = '', onChange, error, disabled = false, readOnly = false, locked = false, mainAnswer = '', completedYear = null }) {
+// Institutes for the qualification, the candidate's own city first
+function instituteOptions(qualification, city) {
+  const list = institutesFor(qualification);
+  if (!city) return list;
+  const mine = list.filter((x) => x.endsWith(`, ${city}`));
+  return [...mine, ...list.filter((x) => !x.endsWith(`, ${city}`))];
+}
+const SCHOOL_LEVEL = ['Matric / O-Level', 'Intermediate / A-Level'];
+
+export default function FormFieldInput({ field: f, value = '', onChange, error, disabled = false, readOnly = false, locked = false, mainAnswer = '', completedYear = null, qualification = '', city = '' }) {
   const label = f.label || 'Untitled question';
   const kind = kindOf(f);
   const lockedNow = locked || readOnly;
@@ -106,8 +115,9 @@ export default function FormFieldInput({ field: f, value = '', onChange, error, 
         label={label}
         value={value}
         onChange={onChange}
-        options={kind === 'city' ? CITIES : UNIVERSITIES}
-        placeholder={kind === 'city' ? 'Search your city' : 'Search your university or institute'}
+        options={kind === 'city' ? CITIES : instituteOptions(qualification, city)}
+        placeholder={kind === 'city' ? 'Search your city'
+          : SCHOOL_LEVEL.includes(qualification) ? 'Search your school or college' : 'Search your university or institute'}
         error={error}
         hint={hint}
         required={f.is_required}

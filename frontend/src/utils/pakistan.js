@@ -516,3 +516,84 @@ export const DEGREES = [
   'MS Management Sciences', 'MS Accounting and Finance', 'MS Economics', 'MS Psychology', 'MPhil', 'MEd', 'LLM', 'MPH (Public Health)',
   'PhD', 'CA (Chartered Accountancy)', 'ACCA', 'CMA', 'Other degree (not in list)',
 ];
+
+// Schools and colleges, for Matric / Intermediate (and Diploma). Well-known named colleges and
+// school networks, then a "Government" and a "Private" entry for every city in CITIES, so a
+// candidate from any city of Pakistan can always find their school or college.
+export const NAMED_COLLEGES = [
+  "Adamjee Government Science College, Karachi",
+  "D.J. Sindh Government Science College, Karachi",
+  "St. Patrick's College, Karachi",
+  "St. Joseph's College for Women, Karachi",
+  "Government College for Men Nazimabad, Karachi",
+  "Aga Khan Higher Secondary School, Karachi",
+  "Karachi Grammar School, Karachi",
+  "Habib Public School, Karachi",
+  "Aitchison College, Lahore",
+  "Government Islamia College Civil Lines, Lahore",
+  "Government College of Science Wahdat Road, Lahore",
+  "Queen Mary College, Lahore",
+  "Dyal Singh College, Lahore",
+  "Crescent Model Higher Secondary School, Lahore",
+  "Islamabad Model College for Boys F-7/3, Islamabad",
+  "Islamabad Model College for Girls F-7/2, Islamabad",
+  "Gordon College, Rawalpindi",
+  "Government Post Graduate College Asghar Mall, Rawalpindi",
+  "Edwardes College, Peshawar",
+  "Government College Peshawar, Peshawar",
+  "Government Superior Science College, Peshawar",
+  "Peshawar Model School and College, Peshawar",
+  "Army Burn Hall College, Abbottabad",
+  "Abbottabad Public School, Abbottabad",
+  "Cadet College Kohat, Kohat",
+  "Government Science College, Quetta",
+  "Tameer-e-Nau Public College, Quetta",
+  "Government College Kali Mori, Hyderabad",
+  "Cadet College Petaro, Jamshoro",
+  "Government Islamia Science College, Sukkur",
+  "Cadet College Larkana, Larkana",
+  "Government Science College, Multan",
+  "Divisional Public School and College, Faisalabad",
+  "Government Murray College, Sialkot",
+  "Government Zamindar College, Gujrat",
+  "Sadiq Public School, Bahawalpur",
+  "Government Sadiq Egerton College, Bahawalpur",
+  "Military College Jhelum, Jhelum",
+  "Cadet College Hasan Abdal, Hasan Abdal",
+  "PAF College Sargodha, Sargodha",
+  "Lawrence College Ghora Gali, Murree"
+];
+export const SCHOOL_NETWORKS = [
+  "Army Public School and College (APS&C)",
+  "Bahria College (Bahria Foundation)",
+  "Fazaia Inter College",
+  "Federal Government Educational Institutions (FGEI)",
+  "Punjab Group of Colleges",
+  "Superior Group of Colleges",
+  "KIPS College",
+  "Concordia College",
+  "Beaconhouse School System",
+  "The City School",
+  "Roots School System",
+  "Lahore Grammar School",
+  "Allied Schools",
+  "The Educators",
+  "Dar-e-Arqam Schools",
+  "Aga Khan Schools",
+  "Pak-Turk Maarif International Schools and Colleges"
+];
+export const SCHOOLS_AND_COLLEGES = [
+  ...NAMED_COLLEGES,
+  ...SCHOOL_NETWORKS,
+  ...CITIES.flatMap((c) => [`Government school / college, ${c}`, `Private school / college, ${c}`]),
+  "Private candidate (O / A Level or board exam)", "Foreign school / college (outside Pakistan)",
+];
+// Diploma / DAE holders may have studied at a technical institute
+export const TECHNICAL_INSTITUTES = CITIES.map((c) => `Polytechnic / technical institute, ${c}`);
+
+// Which institutes fit the candidate's highest qualification
+export function institutesFor(qualification) {
+  if (qualification === 'Matric / O-Level' || qualification === 'Intermediate / A-Level') return SCHOOLS_AND_COLLEGES;
+  if (qualification === 'Diploma') return [...SCHOOLS_AND_COLLEGES, ...TECHNICAL_INSTITUTES, ...UNIVERSITIES];
+  return UNIVERSITIES;
+}

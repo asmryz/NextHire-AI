@@ -192,6 +192,8 @@ export default function Apply() {
   const progress = required.length ? Math.round((required.filter(filled).length / required.length) * 100) : 100;
   const WIDE = ['TEXTAREA', 'LIST', 'RADIO'];
   const completedYearId = v.form_fields.find((f) => f.field_key === 'graduation_year')?.field_id;
+  const qualFieldId = v.form_fields.find((f) => f.field_key === 'highest_qualification')?.field_id;
+  const cityFieldId = v.form_fields.find((f) => f.field_key === 'city')?.field_id;
   // the Yes / No / Currently studying answer that a degree box belongs to
   const mainAnswerFor = (f) => {
     if (kindOf(f) !== 'degreeDetail' || !f.requirement_id) return '';
@@ -277,6 +279,8 @@ export default function Apply() {
                           locked={Boolean(locked[f.field_id])}
                           mainAnswer={mainAnswerFor(f)}
                           completedYear={Number(answers[completedYearId]) || null}
+                          qualification={answers[qualFieldId] || ''}
+                          city={answers[cityFieldId] || ''}
                         />
                       </div>
                     ))}
